@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>pixelMatrix · Transport</title>
+  <style>
+    * { box-sizing: border-box; border-radius: 0 !important; }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      color: #e4e4e7;
+      font-family: Consolas, "Microsoft YaHei UI", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 36px;
+      overflow: hidden;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .pm-cinema {
+      width: 100%;
+      max-width: 1840px;
+    }
+
+    .pm-stage {
+      display: grid;
+      grid-template-columns: minmax(240px, 330px) 156px minmax(420px, 1fr);
+      gap: 20px;
+      align-items: end;
+    }
+
+    .pm-screen-row {
+      display: flex;
+      align-items: stretch;
+      height: 256px;
+      width: 100%;
+    }
+
+    .pm-rail-tag {
+      flex: 0 0 22px;
+      height: 100%;
+      background: #6d28d9;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+    }
+
+    .pm-canvas-wrap {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 100%;
+      background: transparent;
+      overflow: hidden;
+    }
+    .pm-canvas-wrap canvas { display: block; width: 100%; height: 100%; }
+
+    .pm-bus {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 18px;
+      height: 256px;
+    }
+
+    .pm-lane { display: flex; flex-direction: column; gap: 6px; }
+    .pm-lane-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+    .pm-lane-tag { color: rgba(228, 228, 231, 0.65); }
+    .pm-lane-state { color: #a78bfa; font-variant-numeric: tabular-nums; }
+    .pm-lane-state.is-ack { color: #4ade80; }
+
+    .pm-lane-track {
+      position: relative;
+      width: 100%;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+
+    .pm-pulse {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 46px;
+      height: 4px;
+      background: #a78bfa;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    .pm-pulse.is-ack { background: #4ade80; }
+
+    .pm-stream-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .pm-stream-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 16px;
+      padding-left: 36px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .pm-heading {
+      margin: 0;
+      font-family: "Microsoft YaHei UI", "PingFang SC", Consolas, sans-serif;
+      font-size: clamp(22px, 2.2vw, 34px);
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+      color: #f4f4f5;
+    }
+
+    .pm-reg-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+    .pm-reg { display: flex; gap: 6px; }
+    .pm-reg-k { color: rgba(228, 228, 231, 0.42); }
+    .pm-reg-v { color: #f4f4f5; font-weight: bold; }
+
+    .pm-stream-frame {
+      display: flex;
+      align-items: stretch;
+      height: 256px;
+      background: transparent;
+    }
+
+    .pm-stream-rail {
+      flex: 0 0 22px;
+      height: 100%;
+      background: #6d28d9;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+    }
+
+    .pm-stream-canvas-wrap {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 100%;
+      padding: 0 14px;
+      background: transparent;
+      overflow: hidden;
+    }
+    .pm-stream-canvas-wrap canvas { display: block; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <section class="pm-cinema">
+    <div class="pm-stage">
+      <div class="pm-screen-row">
+        <div class="pm-canvas-wrap"><canvas id="matrixCanvas"></canvas></div>
+        <div class="pm-rail-tag" id="railMatrix">MATRIX</div>
+      </div>
+
+      <div class="pm-bus">
+        <div class="pm-lane">
+          <div class="pm-lane-head">
+            <span class="pm-lane-tag" id="tagTx">PULL TX</span>
+            <span class="pm-lane-state" id="stateTx">IDLE</span>
+          </div>
+          <div class="pm-lane-track"><div class="pm-pulse" id="txPulse"></div></div>
+        </div>
+        <div class="pm-lane">
+          <div class="pm-lane-head">
+            <span class="pm-lane-tag" id="tagAck">ACK</span>
+            <span class="pm-lane-state is-ack" id="stateAck">WAIT</span>
+          </div>
+          <div class="pm-lane-track"><div class="pm-pulse is-ack" id="ackPulse"></div></div>
+        </div>
+      </div>
+
+      <div class="pm-stream-col">
+        <div class="pm-stream-head">
+          <h1 class="pm-heading" id="txHeading">图片是如何传输的</h1>
+          <div class="pm-reg-row">
+            <div class="pm-reg"><span class="pm-reg-k">CURSOR</span><span class="pm-reg-v" id="regCursor">0 (c=0,r=0)</span></div>
+            <div class="pm-reg"><span class="pm-reg-k">CODE</span><span class="pm-reg-v" id="regCode">+001</span></div>
+            <div class="pm-reg"><span class="pm-reg-k">FLOAT</span><span class="pm-reg-v" id="regFloat">+0.0079f</span></div>
+          </div>
+        </div>
+        <div class="pm-stream-frame">
+          <div class="pm-stream-rail" id="railStream">STREAM</div>
+          <div class="pm-stream-canvas-wrap"><canvas id="streamCanvas"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const I18N = {
+        "zh-CN": { heading: "图片是如何传输的", matrix: "MATRIX", stream: "STREAM", tx: "PULL TX", ack: "ACK" },
+        "zh-TW": { heading: "圖片是如何傳輸的", matrix: "MATRIX", stream: "STREAM", tx: "PULL TX", ack: "ACK" },
+        "en":    { heading: "How Images Are Transmitted", matrix: "MATRIX", stream: "STREAM", tx: "PULL TX", ack: "ACK" },
+        "ja":    { heading: "画像はどのように転送されるか", matrix: "MATRIX", stream: "STREAM", tx: "PULL TX", ack: "ACK" }
+      };
+
+      const headingEl = document.getElementById("txHeading");
+      const railMatrixEl = document.getElementById("railMatrix");
+      const railStreamEl = document.getElementById("railStream");
+      const tagTxEl = document.getElementById("tagTx");
+      const tagAckEl = document.getElementById("tagAck");
+
+      function applyLang() {
+        const saved = localStorage.getItem("pm_lang") || "zh-CN";
+        const dict = I18N[saved] || I18N["zh-CN"];
+        document.documentElement.lang = saved;
+        headingEl.textContent = dict.heading;
+        railMatrixEl.textContent = dict.matrix;
+        railStreamEl.textContent = dict.stream;
+        tagTxEl.textContent = dict.tx;
+        tagAckEl.textContent = dict.ack;
+      }
+
+      window.addEventListener("storage", (e) => {
+        if (e.key === "pm_lang") applyLang();
+      });
+      setInterval(applyLang, 400);
+      applyLang();
+
+      const COLS = 16, ROWS = 10, TOTAL = COLS * ROWS;
+      const MAX_HISTORY = 48;
+
+      const matrixCanvas = document.getElementById("matrixCanvas");
+      const streamCanvas = document.getElementById("streamCanvas");
+      const mCtx = matrixCanvas.getContext("2d");
+      const sCtx = streamCanvas.getContext("2d");
+
+      const txPulse = document.getElementById("txPulse");
+      const ackPulse = document.getElementById("ackPulse");
+      const stateTx = document.getElementById("stateTx");
+      const stateAck = document.getElementById("stateAck");
+      const regCursor = document.getElementById("regCursor");
+      const regCode = document.getElementById("regCode");
+      const regFloat = document.getElementById("regFloat");
+
+      const cells = Array.from({ length: TOTAL }, (_, idx) => {
+        const c = Math.floor(idx / ROWS);
+        const r = idx % ROWS;
+        const hue = (c * 22 + r * 8) % 360;
+        const rLv = Math.max(1, Math.min(20, Math.round((0.5 + 0.5 * Math.sin((hue * Math.PI) / 180)) * 19) + 1));
+        const gLv = Math.max(1, Math.min(20, Math.round((0.5 + 0.5 * Math.sin(((hue + 120) * Math.PI) / 180)) * 19) + 1));
+        const bLv = Math.max(1, Math.min(20, Math.round((0.5 + 0.5 * Math.sin(((hue + 240) * Math.PI) / 180)) * 19) + 1));
+        return { idx, c, r, rLv, gLv, bLv };
+      });
+
+      const order = [];
+      for (let c = 0; c < COLS; c++) {
+        for (let r = 0; r < ROWS; r++) order.push(c * ROWS + r);
+      }
+
+      const lvTo255 = (lv) => Math.round(((lv - 1) / 19) * 255);
+      const easeOutCubic = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+
+      // STREAMING -> FLASH_ALL -> FLUSH_RIGHT -> (下一轮)
+      let cycleMode = "STREAMING";
+      let cycleProgress = 0;
+
+      let phase = "TX_FLIGHT";
+      let phaseProgress = 0;
+      let stepIdx = 0;
+      let seq = 0;
+      let pullAnim = 0;
+      let lastNow = performance.now();
+
+      const history = [];
+
+      function resizeCanvas(canvas) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(10, canvas.clientWidth);
+        const h = Math.max(10, canvas.clientHeight);
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        return { dpr, w, h };
+      }
+
+      function render(now) {
+        const dt = Math.min(0.1, (now - lastNow) / 1000);
+        lastNow = now;
+
+        const activeCell = cells[order[stepIdx]];
+        const trackW = Math.max(80, (txPulse.parentElement?.clientWidth || 156) - 46);
+
+        if (cycleMode === "STREAMING") {
+          if (phase === "TX_FLIGHT") {
+            phaseProgress += dt * 6.2;
+            const p = Math.min(1, phaseProgress);
+            const x = easeOutCubic(p) * trackW;
+            txPulse.style.opacity = String(1 - p * 0.25);
+            txPulse.style.transform = `translate3d(${x}px, 0, 0)`;
+            ackPulse.style.opacity = "0";
+            stateTx.textContent = "TX";
+            stateAck.textContent = "WAIT";
+
+            if (p >= 1) {
+              phase = "ACK_RETURN";
+              phaseProgress = 0;
+              history.unshift({ ...activeCell, born: now });
+              if (history.length > MAX_HISTORY) history.pop();
+              pullAnim = 1;
+              seq++;
+            }
+          } else {
+            phaseProgress += dt * 7.4;
+            const p = Math.min(1, phaseProgress);
+            const x = (1 - easeOutCubic(p)) * trackW;
+            txPulse.style.opacity = "0";
+            ackPulse.style.opacity = String(1 - p * 0.2);
+            ackPulse.style.transform = `translate3d(${x}px, 0, 0)`;
+            stateTx.textContent = "LOCK";
+            stateAck.textContent = "ACK";
+
+            if (p >= 1) {
+              phase = "TX_FLIGHT";
+              phaseProgress = 0;
+              if (stepIdx + 1 >= TOTAL) {
+                cycleMode = "FLASH_ALL";
+                cycleProgress = 0;
+              } else {
+                stepIdx++;
+              }
+            }
+          }
+        } else if (cycleMode === "FLASH_ALL") {
+          cycleProgress += dt * 2.1;
+          txPulse.style.opacity = "0";
+          ackPulse.style.opacity = "1";
+          ackPulse.style.transform = `translate3d(${(1 - Math.min(1, cycleProgress)) * trackW}px, 0, 0)`;
+          stateTx.textContent = "DONE";
+          stateAck.textContent = "SYNC";
+
+          if (cycleProgress >= 1) {
+            cycleMode = "FLUSH_RIGHT";
+            cycleProgress = 0;
+          }
+        } else {
+          // 右侧整列快速向右跑掉
+          cycleProgress += dt * 2.4;
+          txPulse.style.opacity = "0";
+          ackPulse.style.opacity = "0";
+          stateTx.textContent = "FLUSH";
+          stateAck.textContent = "CLR";
+
+          if (cycleProgress >= 1) {
+            cycleMode = "STREAMING";
+            cycleProgress = 0;
+            phase = "TX_FLIGHT";
+            phaseProgress = 0;
+            stepIdx = 0;
+            history.length = 0;
+            pullAnim = 0;
+          }
+        }
+
+        pullAnim = Math.max(0, pullAnim - dt * 5.6);
+
+        // 1. 左侧矩阵：吸完变灰 -> 全部点亮 -> 准备下一轮
+        const mSize = resizeCanvas(matrixCanvas);
+        mCtx.setTransform(mSize.dpr, 0, 0, mSize.dpr, 0, 0);
+        mCtx.clearRect(0, 0, mSize.w, mSize.h);
+
+        const cw = mSize.w / COLS;
+        const ch = mSize.h / ROWS;
+        const rad = Math.min(cw, ch) * 0.34;
+
+        const flashGlow = cycleMode === "FLASH_ALL"
+          ? Math.sin(Math.min(1, cycleProgress) * Math.PI)
+          : 0;
+
+        for (let i = 0; i < TOTAL; i++) {
+          const cell = cells[i];
+          const screenX = (COLS - 1) - cell.c;
+          const cx = (screenX + 0.5) * cw;
+          const cy = (cell.r + 0.5) * ch;
+          const seqPos = order.indexOf(cell.idx);
+          const isHead = cycleMode === "STREAMING" && cell.idx === activeCell.idx;
+          const absorbed = cycleMode !== "STREAMING" || seqPos < stepIdx;
+
+          if (cycleMode === "FLASH_ALL") {
+            const r = Math.round(lvTo255(cell.rLv) * (0.45 + 0.55 * flashGlow) + 255 * flashGlow * 0.45);
+            const g = Math.round(lvTo255(cell.gLv) * (0.45 + 0.55 * flashGlow) + 255 * flashGlow * 0.45);
+            const b = Math.round(lvTo255(cell.bLv) * (0.45 + 0.55 * flashGlow) + 255 * flashGlow * 0.45);
+            mCtx.globalAlpha = 1;
+            mCtx.fillStyle = `rgb(${Math.min(255, r)}, ${Math.min(255, g)}, ${Math.min(255, b)})`;
+            mCtx.beginPath();
+            mCtx.arc(cx, cy, rad * (1 + flashGlow * 0.25), 0, Math.PI * 2);
+            mCtx.fill();
+            continue;
+          }
+
+          if (absorbed) {
+            const gray = cycleMode === "FLUSH_RIGHT" ? Math.max(0, 1 - cycleProgress) : 1;
+            mCtx.globalAlpha = 0.28 * gray;
+            mCtx.fillStyle = "#71717a";
+            mCtx.beginPath();
+            mCtx.arc(cx, cy, rad * 0.72, 0, Math.PI * 2);
+            mCtx.fill();
+          } else {
+            const alpha = isHead ? Math.max(0.25, 1 - pullAnim * 0.6) : 0.96;
+            const scale = isHead ? 1.15 - pullAnim * 0.4 : 1;
+            mCtx.globalAlpha = alpha;
+            mCtx.fillStyle = `rgb(${lvTo255(cell.rLv)}, ${lvTo255(cell.gLv)}, ${lvTo255(cell.bLv)})`;
+            mCtx.beginPath();
+            mCtx.arc(cx, cy, rad * scale, 0, Math.PI * 2);
+            mCtx.fill();
+
+            if (isHead && phase === "TX_FLIGHT") {
+              mCtx.globalAlpha = Math.max(0, 1 - phaseProgress);
+              mCtx.strokeStyle = "#ffffff";
+              mCtx.lineWidth = 1.4;
+              mCtx.beginPath();
+              mCtx.arc(cx, cy, rad * 1.32, 0, Math.PI * 2);
+              mCtx.stroke();
+            }
+          }
+        }
+        mCtx.globalAlpha = 1;
+
+        // 2. 右侧色带：正常向右位移；FLASH_ALL 整条点亮；FLUSH_RIGHT 整体快速向右跑掉
+        const sSize = resizeCanvas(streamCanvas);
+        sCtx.setTransform(sSize.dpr, 0, 0, sSize.dpr, 0, 0);
+        sCtx.clearRect(0, 0, sSize.w, sSize.h);
+
+        const padX = 4;
+        const usableW = Math.max(40, sSize.w - padX * 2);
+        const slotW = usableW / MAX_HISTORY;
+        const midY = sSize.h * 0.5;
+        const maxDotR = Math.min(slotW * 0.45, sSize.h * 0.12);
+        const shiftOffset = cycleMode === "STREAMING" ? easeOutCubic(1 - pullAnim) * slotW : 0;
+        const flushX = cycleMode === "FLUSH_RIGHT"
+          ? Math.pow(Math.min(1, cycleProgress), 2.2) * (sSize.w + 180)
+          : 0;
+
+        for (let i = history.length - 1; i >= 0; i--) {
+          const item = history[i];
+          const pos = i + shiftOffset / slotW;
+          const progress = pos / (MAX_HISTORY - 1);
+          const x = padX + pos * slotW + slotW * 0.5 + flushX;
+
+          if (cycleMode === "FLASH_ALL") {
+            const r = Math.min(255, Math.round(lvTo255(item.rLv) + (255 - lvTo255(item.rLv)) * flashGlow * 0.85));
+            const g = Math.min(255, Math.round(lvTo255(item.gLv) + (255 - lvTo255(item.gLv)) * flashGlow * 0.85));
+            const b = Math.min(255, Math.round(lvTo255(item.bLv) + (255 - lvTo255(item.bLv)) * flashGlow * 0.85));
+            sCtx.globalAlpha = 1;
+            sCtx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+            sCtx.beginPath();
+            sCtx.arc(x, midY, Math.max(1.2, maxDotR * (1 + flashGlow * 0.45)), 0, Math.PI * 2);
+            sCtx.fill();
+            continue;
+          }
+
+          const enterAlpha = (cycleMode === "STREAMING" && i === 0)
+            ? Math.min(1, 0.35 + (1 - pullAnim) * 0.65)
+            : 1;
+          const tailStart = 0.72;
+          const tailT = progress > tailStart ? Math.min(1, (progress - tailStart) / (1 - tailStart)) : 0;
+          const tailFade = cycleMode === "FLUSH_RIGHT" ? Math.max(0, 1 - cycleProgress * 0.85) : (1 - tailT * tailT);
+          const tailScale = 1 - tailT * 0.78;
+
+          const alpha = enterAlpha * tailFade * (1 - progress * 0.25);
+          if (alpha <= 0.015) continue;
+
+          sCtx.globalAlpha = alpha;
+          sCtx.fillStyle = `rgb(${lvTo255(item.rLv)}, ${lvTo255(item.gLv)}, ${lvTo255(item.bLv)})`;
+          sCtx.beginPath();
+          sCtx.arc(x, midY, Math.max(0.8, maxDotR * tailScale), 0, Math.PI * 2);
+          sCtx.fill();
+        }
+        sCtx.globalAlpha = 1;
+
+        const pol = (seq % 2 === 1) ? 1 : -1;
+        const fVal = pol * (activeCell.rLv / 127);
+        regCursor.textContent = `${activeCell.idx} (c=${activeCell.c},r=${activeCell.r})`;
+        regCode.textContent = `${pol > 0 ? "+" : "-"}${String(activeCell.rLv).padStart(3, "0")}`;
+        regFloat.textContent = `${fVal >= 0 ? "+" : ""}${fVal.toFixed(4)}f`;
+
+        requestAnimationFrame(render);
+      }
+
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>

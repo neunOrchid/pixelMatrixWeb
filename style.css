@@ -1,0 +1,239 @@
+/* 下方内容区固定底色 */
+:root {
+  --content-bg: #121214;
+  --content-fg: #e5e5e7;
+  --content-muted: rgba(229, 229, 231, 0.58);
+  --content-line: rgba(255, 255, 255, 0.14);
+}
+
+/* 最顶层挂机帘幕自己的动态主题色 */
+.screensaver {
+  --bg: #5b21b6;
+  --fg: #f5f3ff;
+  --sub: rgba(245, 243, 255, 0.72);
+  --glow: rgba(245, 243, 255, 0.35);
+  --line: rgba(245, 243, 255, 0.22);
+}
+
+.screensaver[data-theme="dark"] {
+  --bg: #181818;
+  --fg: #7c00ff;
+  --sub: rgba(124, 0, 255, 0.75);
+  --glow: rgba(124, 0, 255, 0.55);
+  --line: rgba(124, 0, 255, 0.32);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  font-family: Consolas, monospace;
+  background-color: var(--content-bg);
+  color: var(--content-fg);
+  overflow: hidden; /* 外层锁死，滚动完全交给内部 snap-deck */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar,
+.content-area::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* ===== 最顶层挂机帘幕 UI ===== */
+.screensaver {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 9999;
+  background-color: var(--bg);
+  overflow: hidden;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  cursor: pointer;
+}
+
+.screensaver.is-fading {
+  transition: background-color 1150ms cubic-bezier(0.4, 0, 0.2, 1),
+              color 950ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.screensaver::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.03) 0px,
+    rgba(255, 255, 255, 0.03) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  opacity: 0.4;
+}
+
+.bg-transition {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.bg-transition.mode-focus {
+  opacity: 1;
+  animation: focus-spread 950ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.bg-transition.mode-sweep {
+  opacity: 1;
+  animation: slow-sweep 1400ms cubic-bezier(0.37, 0, 0.63, 1) forwards;
+}
+
+@keyframes focus-spread {
+  from { clip-path: circle(0% at 50% 50%); }
+  to   { clip-path: circle(150% at 50% 50%); }
+}
+
+@keyframes slow-sweep {
+  from { clip-path: inset(0 0 100% 0); }
+  to   { clip-path: inset(0 0 0% 0); }
+}
+
+.ss-inner {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.dot-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.ss-baseline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  z-index: 4;
+  background-color: var(--line);
+  pointer-events: none;
+}
+
+.hud {
+  position: absolute;
+  bottom: 14px;
+  z-index: 4;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--sub);
+  opacity: 0.52;
+  pointer-events: none;
+  user-select: none;
+}
+
+.hud-left { left: 18px; }
+.hud-right { right: 18px; }
+
+.ss-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 4;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--sub);
+  opacity: 0.52;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ===== 独立的固定页面内容区（全宽铺满、透明底、无滚动条） ===== */
+.content-area {
+  position: fixed;
+  top: 56px; /* 收起后刚好紧贴 56px 标题栏下方 */
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  background-color: transparent;
+  color: var(--content-fg);
+  overflow: hidden;
+  padding: 0;
+  pointer-events: none; /* 默认锁死，由 JS 在帘幕完全到顶后切换为 auto */
+  transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
+  will-change: transform;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.content-inner {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  display: block;
+}
+
+.editor-slot {
+  border: 1px dashed var(--content-line);
+  border-radius: 6px;
+  padding: 32px 24px;
+  color: var(--content-muted);
+}
+
+.spacer-block {
+  min-height: 420px;
+}
+
+.slot-label {
+  margin: 0 0 8px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.slot-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

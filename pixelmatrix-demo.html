@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>pixelMatrix v2.3</title>
+  <style>
+    * { box-sizing: border-box; border-radius: 0 !important; }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      color: #e4e4e7;
+      font-family: Consolas, "Microsoft YaHei UI", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 36px;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .pm-cinema {
+      position: relative;
+      width: 100%;
+      max-width: 1840px;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      overflow: hidden;
+    }
+
+    .pm-content-shell {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+      opacity: 1;
+      transition: opacity 200ms ease;
+    }
+    .pm-content-shell.is-hidden { opacity: 0; }
+
+    .pm-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 24px;
+    }
+
+    .pm-heading {
+      margin: 0;
+      font-family: "Microsoft YaHei UI", "PingFang SC", "Segoe UI", Consolas, sans-serif;
+      font-size: clamp(32px, 3.6vw, 56px);
+      font-weight: 700;
+      font-style: normal;
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      text-transform: none;
+      color: #f4f4f5;
+      text-shadow: none;
+    }
+
+    .pm-speed-ctrl {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 11px;
+      color: rgba(228, 228, 231, 0.72);
+    }
+
+    .pm-speed-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 180px;
+      height: 6px;
+      background: #222229;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .pm-speed-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 18px;
+      background: #6d28d9;
+      border: 0;
+      cursor: pointer;
+    }
+
+    .pm-speed-val {
+      min-width: 56px;
+      text-align: right;
+      color: #f4f4f5;
+      font-weight: 700;
+    }
+
+    .pm-stage {
+      display: grid;
+      grid-template-columns: minmax(280px, 1fr) 210px minmax(280px, 1fr);
+      gap: 24px;
+      align-items: center;
+    }
+
+    @media (max-width: 960px) { .pm-stage { grid-template-columns: 1fr; } }
+
+    .pm-screen-row {
+      display: flex;
+      align-items: stretch;
+      gap: 0;
+      width: 100%;
+      height: var(--pm-row-h, 260px);
+    }
+
+    .pm-rail-tag {
+      flex: 0 0 22px;
+      height: 100%;
+      background: #6d28d9;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      line-height: 1;
+    }
+
+    .pm-canvas-wrap {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 100%;
+      overflow: hidden;
+    }
+    .pm-canvas-wrap canvas { display: block; width: 100%; height: 100%; }
+
+    .pm-bus {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: 100%;
+      padding: 0;
+    }
+
+    .pm-mask-row {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0;
+      width: 100%;
+    }
+
+    .pm-mask-pill {
+      height: 24px;
+      width: 100%;
+      margin: 0;
+      padding: 0;
+      border: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 24px;
+      background: #18181d;
+      color: rgba(228, 228, 231, 0.35);
+      transition: color 90ms ease, background-color 90ms ease;
+    }
+    .pm-mask-pill.on-r { background: #ef4444; color: #ffffff; }
+    .pm-mask-pill.on-g { background: #22c55e; color: #09090b; }
+    .pm-mask-pill.on-b { background: #38bdf8; color: #09090b; }
+
+    .pm-lane { display: flex; flex-direction: column; gap: 5px; width: 100%; }
+    .pm-lane-tag { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; color: rgba(228, 228, 231, 0.58); line-height: 1; width: 100%; }
+    .pm-lane-tag.is-bus { text-align: left; }
+    .pm-lane-tag.is-ack { text-align: right; }
+    .pm-lane-track { width: 100%; height: 2px; background: rgba(255, 255, 255, 0.12); position: relative; }
+    .pm-pulse { position: absolute; top: 50%; left: 0; width: 32px; height: 4px; transform: translate3d(0, -50%, 0); opacity: 0; pointer-events: none; }
+
+    .pm-reg-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 12px 24px;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pm-reg { display: flex; gap: 8px; }
+    .pm-reg-k { color: rgba(228, 228, 231, 0.4); }
+    .pm-reg-v { color: #f4f4f5; font-weight: bold; }
+
+    .pm-hidden-mount {
+      position: fixed;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+      pointer-events: none;
+      opacity: 0;
+    }
+  </style>
+</head>
+<body>
+  <section class="pm-cinema" id="pmCinema">
+    <div class="pm-content-shell" id="pmContentShell">
+      <div class="pm-top">
+        <h1 class="pm-heading" id="pmHeading" data-i18n="titleText">如何显示文字</h1>
+        <label class="pm-speed-ctrl">
+          <span data-i18n="speed">SPEED</span>
+          <input type="range" class="pm-speed-slider" id="speedSlider" min="1" max="100" value="90" />
+          <span class="pm-speed-val" id="speedVal">ULTRA</span>
+        </label>
+      </div>
+
+      <div class="pm-stage">
+        <!-- 左：画布在前，紫条紧贴右侧 -->
+        <div class="pm-screen-row">
+          <div class="pm-canvas-wrap" id="srcWrap">
+            <canvas id="pmSrcCanvas"></canvas>
+          </div>
+          <div class="pm-rail-tag" data-i18n="srcLabel">SOURCE</div>
+        </div>
+
+        <div class="pm-bus">
+          <div class="pm-mask-row">
+            <span class="pm-mask-pill" id="maskR">R</span>
+            <span class="pm-mask-pill" id="maskG">G</span>
+            <span class="pm-mask-pill" id="maskB">B</span>
+          </div>
+          <div class="pm-lane">
+            <span class="pm-lane-tag is-bus">BUS</span>
+            <div class="pm-lane-track" id="txTrack"></div>
+          </div>
+          <div class="pm-lane">
+            <span class="pm-lane-tag is-ack">ACK</span>
+            <div class="pm-lane-track" id="ackTrack"></div>
+          </div>
+        </div>
+
+        <!-- 右：紫条紧贴左侧，画布在后 -->
+        <div class="pm-screen-row">
+          <div class="pm-rail-tag" data-i18n="vramLabel">VRAM</div>
+          <div class="pm-canvas-wrap" id="vramWrap">
+            <canvas id="pmVramCanvas"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="pm-reg-row">
+        <div class="pm-reg"><span class="pm-reg-k" data-i18n="regFloat">BUS FLOAT</span><span class="pm-reg-v" id="regFloat">+0.0000f</span></div>
+        <div class="pm-reg"><span class="pm-reg-k" data-i18n="regSeq">SEQ / POL</span><span class="pm-reg-v" id="regSeq">#0 (+)</span></div>
+        <div class="pm-reg"><span class="pm-reg-k" data-i18n="regCode">CODE</span><span class="pm-reg-v" id="regCode">000</span></div>
+        <div class="pm-reg"><span class="pm-reg-k" data-i18n="regMask">DIRTY MASK</span><span class="pm-reg-v" id="regMask">(0, 0, 0)</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="pm-hidden-mount" aria-hidden="true">
+    <div id="pmMeta"></div>
+    <span id="pmSrcTitle"></span>
+    <span id="pmModeTag"></span>
+    <span id="pmCursor"></span>
+  </div>
+
+  <script src="./pixelmatrix-engine.js"></script>
+  <script>
+    (() => {
+      const cinema = document.getElementById("pmCinema");
+      const shell = document.getElementById("pmContentShell");
+      const srcWrap = document.getElementById("srcWrap");
+      const vramWrap = document.getElementById("vramWrap");
+      const heading = document.getElementById("pmHeading");
+
+      const mode = new URLSearchParams(location.search).get("mode") === "image" ? "image" : "text";
+      if (heading) heading.dataset.i18n = mode === "image" ? "titleImage" : "titleText";
+
+      function syncRowHeight() {
+        if (!cinema || !srcWrap) return;
+        const wrapW = Math.max(240, srcWrap.clientWidth || 480);
+        const targetByRatio = mode === "image" ? wrapW * 0.52 : wrapW / 3;
+        const maxByViewport = Math.max(150, (window.innerHeight - 205) * 0.42);
+        const h = Math.round(Math.min(Math.max(170, targetByRatio), maxByViewport));
+        cinema.style.setProperty("--pm-row-h", `${h}px`);
+      }
+
+      syncRowHeight();
+      window.addEventListener("resize", syncRowHeight);
+      if (window.ResizeObserver && srcWrap) {
+        new ResizeObserver(syncRowHeight).observe(srcWrap);
+      }
+
+      let fadeChain = Promise.resolve();
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+      function fadeSwitch(mutator) {
+        fadeChain = fadeChain.then(async () => {
+          if (!shell) {
+            mutator?.();
+            syncRowHeight();
+            return;
+          }
+          shell.classList.add("is-hidden");
+          await wait(200);
+          try { mutator?.(); } catch (_) {}
+          syncRowHeight();
+          await wait(20);
+          shell.classList.remove("is-hidden");
+          await wait(200);
+        });
+        return fadeChain;
+      }
+
+      window.pmWipeSwitch = fadeSwitch;
+
+      let currentLang = localStorage.getItem("pm_lang") || "zh-CN";
+      let cachedAll = null;
+
+      async function loadAllLocales(force = false) {
+        if (cachedAll && !force) return cachedAll;
+        try {
+          const res = await fetch(`./locales.json?t=${Date.now()}`, { cache: "no-store" });
+          if (res.ok) cachedAll = await res.json();
+        } catch (_) {}
+        return cachedAll || {};
+      }
+
+      function applyDict(dict) {
+        document.querySelectorAll("[data-i18n]").forEach((el) => {
+          const k = el.dataset.i18n;
+          if (dict && dict[k]) el.textContent = dict[k];
+        });
+      }
+
+      async function syncLocale(withFade) {
+        const nextLang = localStorage.getItem("pm_lang") || "zh-CN";
+        const all = await loadAllLocales(withFade);
+        const dict = all[nextLang] || all["zh-CN"] || {};
+        currentLang = nextLang;
+
+        if (withFade) {
+          await fadeSwitch(() => applyDict(dict));
+        } else {
+          applyDict(dict);
+        }
+      }
+
+      syncLocale(false);
+
+      window.addEventListener("storage", (e) => {
+        if (e.key === "pm_lang") syncLocale(true);
+      });
+
+      window.addEventListener("message", (e) => {
+        if (e && e.data && e.data.type === "pm-lang" && e.data.lang) {
+          localStorage.setItem("pm_lang", e.data.lang);
+          syncLocale(true);
+        }
+      });
+
+      setInterval(() => {
+        const latest = localStorage.getItem("pm_lang") || "zh-CN";
+        if (latest !== currentLang) syncLocale(true);
+      }, 250);
+
+      if (srcWrap && vramWrap && window.MutationObserver) {
+        let lastModeSig = `${srcWrap.classList.contains("is-image")}|${vramWrap.classList.contains("is-image")}`;
+        const mo = new MutationObserver(() => {
+          const sig = `${srcWrap.classList.contains("is-image")}|${vramWrap.classList.contains("is-image")}`;
+          if (sig !== lastModeSig) {
+            lastModeSig = sig;
+            syncRowHeight();
+          }
+        });
+        mo.observe(srcWrap, { attributes: true, attributeFilter: ["class"] });
+        mo.observe(vramWrap, { attributes: true, attributeFilter: ["class"] });
+      }
+    })();
+  </script>
+</body>
+</html>

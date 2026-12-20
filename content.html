@@ -1,0 +1,77 @@
+<style>
+  .snap-deck {
+    height: calc(100vh - 56px);
+    overflow-y: auto;
+    overflow-x: hidden;
+    scroll-snap-type: y mandatory;
+    overscroll-behavior-y: contain;
+    background: transparent;
+    scrollbar-width: none;
+    transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
+    will-change: scroll-position;
+  }
+  .snap-deck::-webkit-scrollbar { display: none; }
+
+  .panel {
+    width: 100%;
+    height: calc(100vh - 56px);
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    background: transparent;
+    contain: strict;
+    transform: translate3d(0, 0, 0);
+  }
+
+  .panel-frame {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+    background: transparent;
+    transform: translate3d(0, 0, 0);
+    backface-visibility: hidden;
+  }
+</style>
+
+<div class="snap-deck">
+  <!-- 第 1 屏：打招呼 + 语言确认 -->
+  <section class="panel">
+    <iframe class="panel-frame" src="./welcome.html" title="Welcome"></iframe>
+  </section>
+
+  <!-- 第 2 屏：127 硬件左移滚动文字 -->
+  <section class="panel">
+    <iframe class="panel-frame" src="./pixelmatrix-demo.html?mode=text" title="pixelMatrix Text Scroll"></iframe>
+  </section>
+
+  <!-- 第 3 屏：126 静态光栅图像填充 -->
+  <section class="panel">
+    <iframe class="panel-frame" src="./pixelmatrix-demo.html?mode=image" title="pixelMatrix Image Fill"></iframe>
+  </section>
+
+  <!-- 第 4 屏：传输动画带（动画带 <-> 像素点阵循环） -->
+  <section class="panel">
+    <iframe class="panel-frame" src="./pixelmatrix-transport.html" title="pixelMatrix Transport"></iframe>
+  </section>
+
+  <!-- 第 5 屏：着色器 R/G/B 通道拆解与输出色带 -->
+  <section class="panel">
+    <iframe class="panel-frame" src="./pixelmatrix-shader-rgb.html" title="pixelMatrix Shader RGB"></iframe>
+  </section>
+
+  <!-- 第 6 屏：Swap RGB（色带换位与染色） -->
+  <section class="panel">
+    <iframe class="panel-frame" src="./pixelmatrix-shader-swap.html" title="pixelMatrix Swap RGB"></iframe>
+  </section>
+
+  <!-- 第 7 屏：页面内容更新中 -->
+  <section class="panel">
+    <iframe class="panel-frame" src="./pixelmatrix-updating.html" title="pixelMatrix Updating"></iframe>
+  </section>
+
+  <!-- 第 8 屏：尾页（版权声明 + Booth / GitHub 链接） -->
+  <section class="panel">
+    <iframe class="panel-frame" src="./pixelmatrix-outro.html" title="pixelMatrix Outro"></iframe>
+  </section>
+</div>

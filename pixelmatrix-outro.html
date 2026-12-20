@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>pixelMatrix · Outro</title>
+  <style>
+    * { box-sizing: border-box; border-radius: 0 !important; }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      color: #e4e4e7;
+      font-family: "Microsoft YaHei UI", Consolas, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 36px;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .outro-wrap {
+      width: min(100%, 820px);
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .outro-top {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .outro-head {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .outro-tag {
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: #a78bfa;
+    }
+
+    .outro-title {
+      margin: 0;
+      font-size: clamp(26px, 4vw, 38px);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: #ffffff;
+    }
+
+    .outro-sub {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.75;
+      color: #8e8e9a;
+      max-width: 680px;
+    }
+
+    .outro-bottom {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+    }
+
+    .download-links {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+
+    @media (max-width: 640px) {
+      .download-links { grid-template-columns: 1fr; }
+    }
+
+    .dl-link {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      background: transparent;
+      color: #e4e4e7;
+      text-decoration: none;
+      border-left: 3px solid #6d28d9;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .dl-link:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: #ffffff;
+    }
+
+    .dl-main {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .dl-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: inherit;
+    }
+
+    .dl-url {
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      color: #8e8e9a;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .dl-arrow {
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      color: #a78bfa;
+      flex: 0 0 auto;
+    }
+
+    .credit-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px 14px;
+      padding: 12px 16px;
+      background: transparent;
+      border-left: 3px solid #6d28d9;
+    }
+
+    @media (max-width: 640px) {
+      .credit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+
+    .credit-item {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .credit-role {
+      font-family: Consolas, "Microsoft YaHei UI", sans-serif;
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      color: #a78bfa;
+    }
+
+    .credit-name {
+      font-family: Consolas, "Microsoft YaHei UI", sans-serif;
+      font-size: 12px;
+      color: #e4e4e7;
+    }
+
+    .next-hint {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-height: 20px;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: rgba(228, 228, 231, 0.42);
+    }
+  </style>
+</head>
+<body>
+  <section class="outro-wrap" aria-label="Outro and downloads">
+    <div class="outro-top">
+      <header class="outro-head">
+        <div class="outro-tag" id="outroTag">// EOF · PIXELMATRIX · V2.3 DUPLEX OSC</div>
+        <h1 class="outro-title" id="outroTitle">感谢观看 pixelMatrix</h1>
+        <p class="outro-sub" id="outroSub">从点阵采样、协议拆包到着色器重组，全部流程运行在 9–12 bit 同步参数之内。欢迎前往 Booth 获取发布包，或在 GitHub 查看源码与更新。</p>
+      </header>
+    </div>
+
+    <div class="outro-bottom">
+      <nav class="download-links" aria-label="Downloads">
+        <a class="dl-link" href="https://neunorchid.booth.pm/items/9268484" target="_blank" rel="noopener noreferrer">
+          <span class="dl-main">
+            <span class="dl-title" id="dlBooth">Booth 发布页</span>
+            <span class="dl-url">neunorchid.booth.pm/items/9268484</span>
+          </span>
+          <span class="dl-arrow">↗</span>
+        </a>
+        <a class="dl-link" href="https://github.com/neunOrchid/pixelMatrix/tree/main" target="_blank" rel="noopener noreferrer">
+          <span class="dl-main">
+            <span class="dl-title" id="dlGithub">GitHub 仓库</span>
+            <span class="dl-url">github.com/neunOrchid/pixelMatrix/tree/main</span>
+          </span>
+          <span class="dl-arrow">↗</span>
+        </a>
+      </nav>
+
+      <div class="credit-grid" aria-label="Credits">
+        <div class="credit-item">
+          <span class="credit-role" id="roleConcept">产品 / 策划</span>
+          <span class="credit-name">neunOrchid</span>
+        </div>
+        <div class="credit-item">
+          <span class="credit-role" id="roleUi">UI / 视觉设计</span>
+          <span class="credit-name">neunOrchid</span>
+        </div>
+        <div class="credit-item">
+          <span class="credit-role" id="roleMotion">交互 / 动效设计</span>
+          <span class="credit-name">neunOrchid</span>
+        </div>
+        <div class="credit-item">
+          <span class="credit-role" id="roleArch">前端架构 / 代码结构</span>
+          <span class="credit-name">neunOrchid</span>
+        </div>
+        <div class="credit-item">
+          <span class="credit-role" id="roleDeploy">部署 / 发布维护</span>
+          <span class="credit-name">neunOrchid</span>
+        </div>
+        <div class="credit-item">
+          <span class="credit-role" id="roleCode">逻辑代码生成协助</span>
+          <span class="credit-name">Gemini</span>
+        </div>
+      </div>
+
+      <div class="next-hint">
+        <span id="copyStatus">© 2026 NEUNORCHID. ALL RIGHTS RESERVED.</span>
+        <span id="metaHint">LANG: ZH-CN</span>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const I18N = {
+        "zh-CN": {
+          tag: "// EOF · PIXELMATRIX · V2.3 DUPLEX OSC",
+          title: "感谢观看 pixelMatrix",
+          sub: "从点阵采样、协议拆包到着色器重组，全部流程运行在 9–12 bit 同步参数之内。欢迎前往 Booth 获取发布包，或在 GitHub 查看源码与更新。",
+          booth: "Booth 发布页",
+          github: "GitHub 仓库",
+          roles: {
+            concept: "产品 / 策划",
+            ui: "UI / 视觉设计",
+            motion: "交互 / 动效设计",
+            arch: "前端架构 / 代码结构",
+            deploy: "部署 / 发布维护",
+            code: "逻辑代码生成协助"
+          }
+        },
+        "zh-TW": {
+          tag: "// EOF · PIXELMATRIX · V2.3 DUPLEX OSC",
+          title: "感謝觀看 pixelMatrix",
+          sub: "從點陣取樣、協定拆包到著色器重組，全部流程運行在 9–12 bit 同步參數之內。歡迎前往 Booth 取得發布包，或在 GitHub 查看原始碼與更新。",
+          booth: "Booth 發布頁",
+          github: "GitHub 儲存庫",
+          roles: {
+            concept: "產品 / 策劃",
+            ui: "UI / 視覺設計",
+            motion: "互動 / 動效設計",
+            arch: "前端架構 / 程式碼結構",
+            deploy: "部署 / 發布維護",
+            code: "邏輯程式碼生成協助"
+          }
+        },
+        "en": {
+          tag: "// EOF · PIXELMATRIX · V2.3 DUPLEX OSC",
+          title: "Thanks for viewing pixelMatrix",
+          sub: "From dot-matrix sampling and packet splitting to shader reconstruction, everything runs within 9–12 synced bits. Get the release on Booth or explore updates on GitHub.",
+          booth: "Booth Release",
+          github: "GitHub Repository",
+          roles: {
+            concept: "PRODUCT / CONCEPT",
+            ui: "UI / VISUAL DESIGN",
+            motion: "UX / MOTION DESIGN",
+            arch: "FRONTEND ARCHITECTURE",
+            deploy: "DEPLOYMENT / QA",
+            code: "LOGIC CODE ASSIST"
+          }
+        },
+        "ja": {
+          tag: "// EOF · PIXELMATRIX · V2.3 DUPLEX OSC",
+          title: "pixelMatrix をご覧いただきありがとうございました",
+          sub: "ドットサンプリング、パケット分割からシェーダー再構成まで、すべて 9〜12 同期ビット内で動作します。Booth で配布パッケージを入手するか、GitHub で更新をご覧ください。",
+          booth: "Booth 配布ページ",
+          github: "GitHub リポジトリ",
+          roles: {
+            concept: "企画 / コンセプト",
+            ui: "UI / ビジュアルデザイン",
+            motion: "UX / モーション設計",
+            arch: "フロントエンド設計",
+            deploy: "デプロイ / 公開管理",
+            code: "ロジックコード生成協力"
+          }
+        }
+      };
+
+      const outroTag = document.getElementById("outroTag");
+      const outroTitle = document.getElementById("outroTitle");
+      const outroSub = document.getElementById("outroSub");
+      const dlBooth = document.getElementById("dlBooth");
+      const dlGithub = document.getElementById("dlGithub");
+      const metaHint = document.getElementById("metaHint");
+
+      const roleEls = {
+        concept: document.getElementById("roleConcept"),
+        ui: document.getElementById("roleUi"),
+        motion: document.getElementById("roleMotion"),
+        arch: document.getElementById("roleArch"),
+        deploy: document.getElementById("roleDeploy"),
+        code: document.getElementById("roleCode")
+      };
+
+      function applyLang() {
+        const lang = localStorage.getItem("pm_lang") || "zh-CN";
+        const d = I18N[lang] || I18N["zh-CN"];
+        document.documentElement.lang = lang;
+        outroTag.textContent = d.tag;
+        outroTitle.textContent = d.title;
+        outroSub.textContent = d.sub;
+        dlBooth.textContent = d.booth;
+        dlGithub.textContent = d.github;
+        Object.keys(roleEls).forEach((k) => {
+          roleEls[k].textContent = d.roles[k];
+        });
+        metaHint.textContent = `LANG: ${lang.toUpperCase()}`;
+      }
+
+      window.addEventListener("storage", (e) => { if (e.key === "pm_lang") applyLang(); });
+      setInterval(applyLang, 400);
+      applyLang();
+    })();
+  </script>
+</body>
+</html>

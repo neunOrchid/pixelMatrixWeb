@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>pixelMatrix · Updating</title>
+  <style>
+    * { box-sizing: border-box; border-radius: 0 !important; }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      color: #e4e4e7;
+      font-family: "Microsoft YaHei UI", Consolas, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 36px;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .upd-wrap {
+      width: min(100%, 820px);
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+    }
+
+    .upd-head {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .upd-tag {
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      color: #a78bfa;
+    }
+
+    .upd-title {
+      margin: 0;
+      font-size: clamp(26px, 4vw, 38px);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: #ffffff;
+    }
+
+    .upd-sub {
+      margin: 0;
+      font-size: 13.5px;
+      line-height: 1.75;
+      color: #8e8e9a;
+      max-width: 680px;
+    }
+
+    .upd-bottom {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding-top: 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .upd-box {
+      padding: 14px 16px;
+      background: transparent;
+      border-left: 3px solid #6d28d9;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .upd-status-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: rgba(228, 228, 231, 0.72);
+    }
+
+    .upd-bar-track {
+      position: relative;
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.10);
+      overflow: hidden;
+    }
+
+    .upd-bar-pulse {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 32%;
+      height: 100%;
+      background: #6d28d9;
+      animation: pmScan 1.8s ease-in-out infinite;
+    }
+
+    @keyframes pmScan {
+      0%   { transform: translate3d(-100%, 0, 0); }
+      100% { transform: translate3d(320%, 0, 0); }
+    }
+
+    .upd-hint {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: rgba(228, 228, 231, 0.42);
+    }
+  </style>
+</head>
+<body>
+  <section class="upd-wrap" aria-label="Content updating">
+    <header class="upd-head">
+      <div class="upd-tag" id="updTag">// WIP · CONTENT UPDATING</div>
+      <h1 class="upd-title" id="updTitle">页面内容更新中</h1>
+      <p class="upd-sub" id="updSub">后续演示与协议说明正在整理和制作中，请稍后回来查看或继续向下浏览尾页。</p>
+    </header>
+
+    <div class="upd-bottom">
+      <div class="upd-box">
+        <div class="upd-status-row">
+          <span id="updState">STATUS: IN PROGRESS</span>
+          <span id="updVer">PIXELMATRIX · NEXT</span>
+        </div>
+        <div class="upd-bar-track">
+          <div class="upd-bar-pulse"></div>
+        </div>
+      </div>
+
+      <div class="upd-hint">
+        <span id="metaHint">LANG: ZH-CN</span>
+        <span id="scrollHint">↓ 继续向下查看尾页</span>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const I18N = {
+        "zh-CN": {
+          tag: "// WIP · CONTENT UPDATING",
+          title: "页面内容更新中",
+          sub: "后续演示与协议说明正在整理和制作中，请稍后回来查看或继续向下浏览尾页。",
+          state: "STATUS: IN PROGRESS",
+          scroll: "↓ 继续向下查看尾页"
+        },
+        "zh-TW": {
+          tag: "// WIP · CONTENT UPDATING",
+          title: "頁面內容更新中",
+          sub: "後續演示與協定說明正在整理與製作中，請稍後回來查看或繼續向下瀏覽尾頁。",
+          state: "STATUS: IN PROGRESS",
+          scroll: "↓ 繼續向下查看尾頁"
+        },
+        "en": {
+          tag: "// WIP · CONTENT UPDATING",
+          title: "Content Updating",
+          sub: "More demos and protocol notes are currently being prepared. Check back soon or scroll down to the outro.",
+          state: "STATUS: IN PROGRESS",
+          scroll: "↓ Scroll down for the outro"
+        },
+        "ja": {
+          tag: "// WIP · CONTENT UPDATING",
+          title: "コンテンツ更新中",
+          sub: "追加のデモとプロトコル解説を現在準備中です。また後ほどご覧いただくか、そのまま下の末尾ページへお進みください。",
+          state: "STATUS: IN PROGRESS",
+          scroll: "↓ 下へスクロールして末尾ページへ"
+        }
+      };
+
+      const updTag = document.getElementById("updTag");
+      const updTitle = document.getElementById("updTitle");
+      const updSub = document.getElementById("updSub");
+      const updState = document.getElementById("updState");
+      const scrollHint = document.getElementById("scrollHint");
+      const metaHint = document.getElementById("metaHint");
+
+      function applyLang() {
+        const lang = localStorage.getItem("pm_lang") || "zh-CN";
+        const d = I18N[lang] || I18N["zh-CN"];
+        document.documentElement.lang = lang;
+        updTag.textContent = d.tag;
+        updTitle.textContent = d.title;
+        updSub.textContent = d.sub;
+        updState.textContent = d.state;
+        scrollHint.textContent = d.scroll;
+        metaHint.textContent = `LANG: ${lang.toUpperCase()}`;
+      }
+
+      window.addEventListener("storage", (e) => { if (e.key === "pm_lang") applyLang(); });
+      setInterval(applyLang, 400);
+      applyLang();
+    })();
+  </script>
+</body>
+</html>

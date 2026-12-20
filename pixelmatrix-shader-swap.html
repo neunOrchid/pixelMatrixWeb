@@ -1,0 +1,682 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>pixelMatrix · Shader Merge</title>
+  <style>
+    * { box-sizing: border-box; border-radius: 0 !important; }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      color: #e4e4e7;
+      font-family: Consolas, "Microsoft YaHei UI", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 36px;
+      overflow: hidden;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .pm-cinema {
+      width: 100%;
+      max-width: 1840px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .pm-main-heading {
+      margin: 0;
+      font-family: "Microsoft YaHei UI", "PingFang SC", Consolas, sans-serif;
+      font-size: clamp(28px, 3vw, 46px);
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      color: #f4f4f5;
+    }
+
+    .pm-stage {
+      display: grid;
+      grid-template-columns: minmax(260px, 1.15fr) 22px 158px 22px minmax(250px, 1.05fr) 22px 136px 22px minmax(230px, 1fr);
+      gap: 0;
+      align-items: center;
+    }
+
+    .pm-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .pm-col.is-mid {
+      align-self: center;
+      padding: 0 10px;
+    }
+
+    .pm-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 6px;
+      height: 20px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .pm-sub-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: #a1a1aa;
+      letter-spacing: 0.04em;
+    }
+
+    .pm-meta {
+      font-size: 11px;
+      color: rgba(228, 228, 231, 0.58);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .pm-canvas-box {
+      height: 256px;
+      width: 100%;
+      padding: 0 6px;
+      overflow: hidden;
+    }
+    .pm-canvas-box canvas { display: block; width: 100%; height: 100%; }
+
+    .pm-rail-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-self: center;
+    }
+
+    .pm-rail-spacer { height: 20px; }
+
+    .pm-rail {
+      height: 256px;
+      width: 22px;
+      background: #6d28d9;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      flex-shrink: 0;
+    }
+
+    .pm-bus {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 13px;
+      height: 256px;
+    }
+
+    .pm-lane { display: flex; flex-direction: column; gap: 4px; }
+    .pm-lane-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: rgba(228, 228, 231, 0.72);
+    }
+
+    .pm-lane-track {
+      position: relative;
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+
+    .pm-pulse {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 32px;
+      height: 100%;
+      background: #a78bfa;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+  </style>
+</head>
+<body>
+  <section class="pm-cinema">
+    <h1 class="pm-main-heading" id="mainHeading">着色器是如何拼回像素的</h1>
+
+    <div class="pm-stage">
+      <!-- 1. 接收到的 R/G/B 分量流（默认满载） -->
+      <div class="pm-col">
+        <div class="pm-head">
+          <span class="pm-sub-title" id="lblRx">RX STREAM</span>
+          <span class="pm-meta" id="metaRx">R·G·B →</span>
+        </div>
+        <div class="pm-canvas-box"><canvas id="rxCanvas"></canvas></div>
+      </div>
+
+      <!-- 2. RX 轨道 -->
+      <div class="pm-rail-wrap">
+        <div class="pm-rail-spacer"></div>
+        <div class="pm-rail">RX</div>
+      </div>
+
+      <!-- 3. 左总线：RX·R / RX·G / RX·B 送入 + ACK 回执 -->
+      <div class="pm-col is-mid">
+        <div class="pm-rail-spacer"></div>
+        <div class="pm-bus">
+          <div class="pm-lane">
+            <div class="pm-lane-head"><span style="color:#f87171;">RX·R</span><span id="rxRTag">00</span></div>
+            <div class="pm-lane-track"><div class="pm-pulse" id="pulseRxR" style="background:#ef4444;"></div></div>
+          </div>
+          <div class="pm-lane">
+            <div class="pm-lane-head"><span style="color:#4ade80;">RX·G</span><span id="rxGTag">00</span></div>
+            <div class="pm-lane-track"><div class="pm-pulse" id="pulseRxG" style="background:#22c55e;"></div></div>
+          </div>
+          <div class="pm-lane">
+            <div class="pm-lane-head"><span style="color:#38bdf8;">RX·B</span><span id="rxBTag">00</span></div>
+            <div class="pm-lane-track"><div class="pm-pulse" id="pulseRxB" style="background:#3b82f6;"></div></div>
+          </div>
+          <div class="pm-lane">
+            <div class="pm-lane-head"><span style="color:#4ade80;">ACK</span><span id="ackTag">0/3</span></div>
+            <div class="pm-lane-track"><div class="pm-pulse" id="pulseAck" style="background:#4ade80;"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. MERGE 轨道 -->
+      <div class="pm-rail-wrap">
+        <div class="pm-rail-spacer"></div>
+        <div class="pm-rail">RGB</div>
+      </div>
+
+      <!-- 5. 着色器拼合区：左侧三通道分量 -> 合成完整像素圆点 -->
+      <div class="pm-col">
+        <div class="pm-head">
+          <span class="pm-sub-title" id="lblMerge">MERGE</span>
+          <span class="pm-meta" id="metaMerge">R:-- G:-- B:--</span>
+        </div>
+        <div class="pm-canvas-box"><canvas id="mergeCanvas"></canvas></div>
+      </div>
+
+      <!-- 6. OUT 轨道 -->
+      <div class="pm-rail-wrap">
+        <div class="pm-rail-spacer"></div>
+        <div class="pm-rail">OUT</div>
+      </div>
+
+      <!-- 7. 右总线：拼好的完整 RGB 像素写入点阵 -->
+      <div class="pm-col is-mid">
+        <div class="pm-rail-spacer"></div>
+        <div class="pm-bus">
+          <div class="pm-lane">
+            <div class="pm-lane-head"><span>OUT</span><span id="outTag">WAIT</span></div>
+            <div class="pm-lane-track"><div class="pm-pulse" id="pulseOut"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8. MATRIX 轨道 -->
+      <div class="pm-rail-wrap">
+        <div class="pm-rail-spacer"></div>
+        <div class="pm-rail">PX</div>
+      </div>
+
+      <!-- 9. 输出像素点阵条（默认满载） -->
+      <div class="pm-col">
+        <div class="pm-head">
+          <span class="pm-sub-title" id="lblMatrix">MATRIX</span>
+          <span class="pm-meta" id="metaMatrix">FULL 16/16</span>
+        </div>
+        <div class="pm-canvas-box"><canvas id="matrixCanvas"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const I18N = {
+        "zh-CN": { main: "着色器是如何拼回像素的", rx: "RX STREAM", merge: "MERGE", matrix: "MATRIX" },
+        "zh-TW": { main: "著色器是如何拼回像素的", rx: "RX STREAM", merge: "MERGE", matrix: "MATRIX" },
+        "en":    { main: "How Shaders Rebuild Pixels", rx: "RX STREAM", merge: "MERGE", matrix: "MATRIX" },
+        "ja":    { main: "シェーダーはRGBをどう画素に戻すか", rx: "RX STREAM", merge: "MERGE", matrix: "MATRIX" }
+      };
+
+      const mainHeading = document.getElementById("mainHeading");
+      const lblRx = document.getElementById("lblRx");
+      const lblMerge = document.getElementById("lblMerge");
+      const lblMatrix = document.getElementById("lblMatrix");
+
+      function applyLang() {
+        const lang = localStorage.getItem("pm_lang") || "zh-CN";
+        const d = I18N[lang] || I18N["zh-CN"];
+        document.documentElement.lang = lang;
+        mainHeading.textContent = d.main;
+        lblRx.textContent = d.rx;
+        lblMerge.textContent = d.merge;
+        lblMatrix.textContent = d.matrix;
+      }
+
+      window.addEventListener("storage", (e) => { if (e.key === "pm_lang") applyLang(); });
+      setInterval(applyLang, 400);
+      applyLang();
+
+      const STREAM_SLOTS = 32;
+      const MATRIX_SLOTS = 16;
+      const POOL_SIZE = 64;
+
+      const rxCanvas = document.getElementById("rxCanvas");
+      const mergeCanvas = document.getElementById("mergeCanvas");
+      const matrixCanvas = document.getElementById("matrixCanvas");
+      const rCtx = rxCanvas.getContext("2d");
+      const mCtx = mergeCanvas.getContext("2d");
+      const xCtx = matrixCanvas.getContext("2d");
+
+      const pulseRxR = document.getElementById("pulseRxR");
+      const pulseRxG = document.getElementById("pulseRxG");
+      const pulseRxB = document.getElementById("pulseRxB");
+      const pulseAck = document.getElementById("pulseAck");
+      const pulseOut = document.getElementById("pulseOut");
+
+      const rxRTag = document.getElementById("rxRTag");
+      const rxGTag = document.getElementById("rxGTag");
+      const rxBTag = document.getElementById("rxBTag");
+      const ackTag = document.getElementById("ackTag");
+      const outTag = document.getElementById("outTag");
+      const metaMerge = document.getElementById("metaMerge");
+      const metaMatrix = document.getElementById("metaMatrix");
+
+      const colorPool = Array.from({ length: POOL_SIZE }, (_, i) => {
+        const hue = (i / POOL_SIZE) * 360;
+        const r = Math.round((0.5 + 0.5 * Math.sin((hue * Math.PI) / 180)) * 19) + 1;
+        const g = Math.round((0.5 + 0.5 * Math.sin(((hue + 120) * Math.PI) / 180)) * 19) + 1;
+        const b = Math.round((0.5 + 0.5 * Math.sin(((hue + 240) * Math.PI) / 180)) * 19) + 1;
+        return { r, g, b };
+      });
+
+      const lv255 = (lv) => Math.round(((lv - 1) / 19) * 255);
+      const easeOut = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+      const moveLinear = (cur, target, maxStep) => {
+        if (Math.abs(target - cur) <= maxStep) return target;
+        return cur + Math.sign(target - cur) * maxStep;
+      };
+
+      let poolCursor = 0;
+
+      function makePacket(ch, px) {
+        const lv = ch === "R" ? px.r : (ch === "G" ? px.g : px.b);
+        const code = ch === "R" ? lv : (ch === "G" ? 20 + lv : 40 + lv);
+        const v = lv255(lv);
+        const color = ch === "R"
+          ? `rgb(${v}, 20, 20)`
+          : (ch === "G" ? `rgb(20, ${v}, 48)` : `rgb(16, ${Math.round(v * 0.34)}, ${Math.max(96, v)})`);
+        return { ch, lv, code, color };
+      }
+
+      const chOrder = ["R", "G", "B"];
+      let rxQueue = Array.from({ length: STREAM_SLOTS }, (_, i) => {
+        const px = colorPool[poolCursor++ % POOL_SIZE];
+        return makePacket(chOrder[i % 3], px);
+      });
+      let rxShift = 0;
+
+      let matrixQueue = Array.from({ length: MATRIX_SLOTS }, () => ({ ...colorPool[poolCursor++ % POOL_SIZE] }));
+      let matrixShift = 0;
+
+      let stage = 0;
+      let stageT = 0;
+      let currentPixel = colorPool[poolCursor++ % POOL_SIZE];
+      let gotCh = [false, false, false];
+      let mergedReady = false;
+      let ackCount = 0;
+      let activeCh = -1;
+      let outCount = 0;
+      let lastNow = performance.now();
+
+      // 20 阶横条：线性位移比例 & 点亮扫光状态
+      const barState = [
+        { ratio: 0.05, lit: 0, sweep: 0 },
+        { ratio: 0.05, lit: 0, sweep: 0 },
+        { ratio: 0.05, lit: 0, sweep: 0 }
+      ];
+
+      function resize(c) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(10, c.clientWidth);
+        const h = Math.max(10, c.clientHeight);
+        c.width = Math.round(w * dpr);
+        c.height = Math.round(h * dpr);
+        return { dpr, w, h };
+      }
+
+      function pushRxPacket(ch, lv) {
+        const code = ch === "R" ? lv : (ch === "G" ? 20 + lv : 40 + lv);
+        const v = lv255(lv);
+        const color = ch === "R"
+          ? `rgb(${v}, 20, 20)`
+          : (ch === "G" ? `rgb(20, ${v}, 48)` : `rgb(16, ${Math.round(v * 0.34)}, ${Math.max(96, v)})`);
+        rxQueue.unshift({ ch, lv, code, color });
+        if (rxQueue.length > STREAM_SLOTS) rxQueue.pop();
+        rxShift = 1;
+
+        if (ch === "R") rxRTag.textContent = String(code).padStart(2, "0");
+        if (ch === "G") rxGTag.textContent = String(code).padStart(2, "0");
+        if (ch === "B") rxBTag.textContent = String(code).padStart(2, "0");
+      }
+
+      function commitMergedPixel(px) {
+        matrixQueue.pop();
+        matrixQueue.unshift({ ...px });
+        matrixShift = 1;
+        outCount++;
+      }
+
+      function render(now) {
+        const dt = Math.min(0.1, (now - lastNow) / 1000);
+        lastNow = now;
+
+        const dur = stage === 6 ? 0.34 : (stage % 2 === 0 ? 0.16 : 0.12);
+        stageT += dt / dur;
+
+        if (stageT >= 1) {
+          stageT = 0;
+          if (stage === 0) {
+            gotCh = [true, false, false];
+            mergedReady = false;
+            ackCount = 0;
+            activeCh = 0;
+            barState[0].lit = 1;
+            barState[0].sweep = 1;
+            pushRxPacket("R", currentPixel.r);
+            stage = 1;
+          } else if (stage === 1) {
+            ackCount = 1;
+            stage = 2;
+          } else if (stage === 2) {
+            gotCh[1] = true;
+            activeCh = 1;
+            barState[1].lit = 1;
+            barState[1].sweep = 1;
+            pushRxPacket("G", currentPixel.g);
+            stage = 3;
+          } else if (stage === 3) {
+            ackCount = 2;
+            stage = 4;
+          } else if (stage === 4) {
+            gotCh[2] = true;
+            activeCh = 2;
+            barState[2].lit = 1;
+            barState[2].sweep = 1;
+            pushRxPacket("B", currentPixel.b);
+            stage = 5;
+          } else if (stage === 5) {
+            ackCount = 3;
+            activeCh = -1;
+            mergedReady = true;
+            stage = 6;
+          } else {
+            commitMergedPixel(currentPixel);
+            currentPixel = colorPool[poolCursor++ % POOL_SIZE];
+            gotCh = [false, false, false];
+            mergedReady = false;
+            ackCount = 0;
+            activeCh = -1;
+            stage = 0;
+          }
+        }
+
+        if (rxShift > 0) rxShift = Math.max(0, rxShift - dt * 5.8);
+        if (matrixShift > 0) matrixShift = Math.max(0, matrixShift - dt * 5.2);
+
+        const pEase = easeOut(stageT);
+        const wRx = Math.max(24, (pulseRxR.parentElement?.clientWidth || 130) - 32);
+
+        pulseRxR.style.opacity = stage === 0 ? "1" : "0";
+        pulseRxG.style.opacity = stage === 2 ? "1" : "0";
+        pulseRxB.style.opacity = stage === 4 ? "1" : "0";
+        if (stage === 0) pulseRxR.style.transform = `translate3d(${pEase * wRx}px, 0, 0)`;
+        if (stage === 2) pulseRxG.style.transform = `translate3d(${pEase * wRx}px, 0, 0)`;
+        if (stage === 4) pulseRxB.style.transform = `translate3d(${pEase * wRx}px, 0, 0)`;
+
+        const isAckStage = stage === 1 || stage === 3 || stage === 5;
+        pulseAck.style.opacity = isAckStage ? "1" : "0";
+        if (isAckStage) {
+          pulseAck.style.transform = `translate3d(${(1 - pEase) * wRx}px, 0, 0)`;
+          ackTag.textContent = `${(stage + 1) / 2}/3`;
+        } else {
+          ackTag.textContent = `${ackCount}/3`;
+        }
+
+        const r255 = lv255(currentPixel.r);
+        const g255 = lv255(currentPixel.g);
+        const b255 = lv255(currentPixel.b);
+
+        const wOut = Math.max(24, (pulseOut.parentElement?.clientWidth || 110) - 32);
+        if (stage === 6 && mergedReady) {
+          pulseOut.style.opacity = "1";
+          pulseOut.style.background = `rgb(${r255}, ${g255}, ${b255})`;
+          pulseOut.style.transform = `translate3d(${pEase * wOut}px, 0, 0)`;
+          outTag.textContent = "PUSH";
+        } else {
+          pulseOut.style.opacity = "0";
+          outTag.textContent = "WAIT";
+        }
+
+        metaMerge.textContent = `R:${gotCh[0] ? String(currentPixel.r).padStart(2, "0") : "--"} G:${gotCh[1] ? String(currentPixel.g).padStart(2, "0") : "--"} B:${gotCh[2] ? String(currentPixel.b).padStart(2, "0") : "--"}`;
+        metaMatrix.textContent = outCount === 0
+          ? `FULL ${MATRIX_SLOTS}/${MATRIX_SLOTS}`
+          : `PX +${outCount}`;
+
+        // 1. RX STREAM（向右边滚动，无高亮白圈）
+        const rSize = resize(rxCanvas);
+        rCtx.setTransform(rSize.dpr, 0, 0, rSize.dpr, 0, 0);
+        rCtx.clearRect(0, 0, rSize.w, rSize.h);
+        const rPad = 4;
+        const rSlot = Math.max(12, (rSize.w - rPad * 2) / STREAM_SLOTS);
+        const rMid = rSize.h * 0.5;
+        const rRad = Math.min(rSlot * 0.4, 10.5);
+        const rOffset = (1 - easeOut(rxShift)) * rSlot;
+
+        for (let i = 0; i < rxQueue.length; i++) {
+          const pkt = rxQueue[i];
+          const x = rPad + i * rSlot + rOffset + rSlot * 0.5;
+          if (x < rPad - rRad || x > rSize.w - rPad + rRad) continue;
+          rCtx.fillStyle = pkt.color;
+          rCtx.beginPath();
+          rCtx.arc(x, rMid, rRad, 0, Math.PI * 2);
+          rCtx.fill();
+        }
+
+        // 2. MERGE（20 阶横条：点亮动画 + 值变换线性位移）
+        const mSize = resize(mergeCanvas);
+        mCtx.setTransform(mSize.dpr, 0, 0, mSize.dpr, 0, 0);
+        mCtx.clearRect(0, 0, mSize.w, mSize.h);
+
+        const barX = 46;
+        const mergeX = mSize.w - 28;
+        const barMaxW = Math.max(36, mergeX - barX - 28);
+        const centerY = mSize.h * 0.5;
+        const isMerging = stage === 6 && mergedReady;
+        const mergeProgress = isMerging ? pEase : 0;
+
+        const channels = [
+          { ch: "R", y: mSize.h * 0.25, lv: currentPixel.r, lv255: r255, col: "rgb(239, 68, 68)", code: currentPixel.r, idx: 0 },
+          { ch: "G", y: mSize.h * 0.50, lv: currentPixel.g, lv255: g255, col: "rgb(34, 197, 94)", code: 20 + currentPixel.g, idx: 1 },
+          { ch: "B", y: mSize.h * 0.75, lv: currentPixel.b, lv255: b255, col: "rgb(59, 130, 246)", code: 40 + currentPixel.b, idx: 2 }
+        ];
+
+        channels.forEach((c) => {
+          const st = barState[c.idx];
+          const present = gotCh[c.idx];
+          const isAct = activeCh === c.idx;
+          const targetRatio = present ? c.lv / 20 : 0.05;
+
+          // 值变换：线性位移（每秒约 3.2 格比例）
+          st.ratio = moveLinear(st.ratio, targetRatio, dt * 3.2);
+          if (isAct) st.lit = Math.min(1, st.lit + dt * 5);
+          else st.lit = Math.max(present ? 0.65 : 0, st.lit - dt * 1.4);
+          if (st.sweep > 0) st.sweep = Math.max(0, st.sweep - dt * 2.8);
+
+          // 20 阶底槽与刻度线
+          mCtx.fillStyle = "rgba(255,255,255,0.10)";
+          mCtx.fillRect(barX, c.y - 6, barMaxW, 12);
+          mCtx.fillStyle = "rgba(255,255,255,0.12)";
+          for (let step = 1; step < 20; step++) {
+            const tx = barX + (barMaxW * step) / 20;
+            mCtx.fillRect(tx, c.y - 4, 1, 8);
+          }
+
+          // 横条主体 + 点亮发光
+          const barW = Math.max(3, barMaxW * st.ratio);
+          mCtx.save();
+          mCtx.globalAlpha = present ? (0.45 + 0.55 * st.lit) : 0.2;
+          if (isAct || st.sweep > 0.2) {
+            mCtx.shadowColor = c.col;
+            mCtx.shadowBlur = 10 * Math.max(isAct ? 1 : 0, st.sweep);
+          }
+          mCtx.fillStyle = c.col;
+          mCtx.fillRect(barX, c.y - 6, barW, 12);
+          mCtx.restore();
+
+          // 点亮扫光带
+          if (st.sweep > 0 && present) {
+            const sweepPos = (1 - st.sweep) * barW;
+            const sweepW = Math.min(18, barW);
+            mCtx.fillStyle = `rgba(255,255,255,${st.sweep * 0.65})`;
+            mCtx.fillRect(barX + sweepPos - sweepW * 0.5, c.y - 6, sweepW, 12);
+          }
+
+          // 条尾刻度线
+          if (present) {
+            mCtx.fillStyle = "#ffffff";
+            mCtx.fillRect(barX + barW - 1.5, c.y - 7.5, 2, 15);
+          }
+
+          // 汇流导轨线与分量圆点
+          mCtx.strokeStyle = present ? c.col : "rgba(255,255,255,0.10)";
+          mCtx.lineWidth = isMerging ? 1.8 : 1;
+          mCtx.beginPath();
+          mCtx.moveTo(barX + barMaxW + 8, c.y);
+          mCtx.quadraticCurveTo((barX + barMaxW + mergeX) * 0.5, c.y, mergeX, centerY);
+          mCtx.stroke();
+
+          const travel = isMerging
+            ? Math.min(1, mergeProgress * 1.25)
+            : (present ? 0.14 + 0.08 * Math.sin(now * 0.008 + c.idx) : 0);
+          const dotX = barX + barMaxW + 8 + (mergeX - (barX + barMaxW + 8)) * travel;
+          const dotY = c.y + (centerY - c.y) * travel;
+          const bounce = isAct ? (1 + 0.25 * Math.sin(pEase * Math.PI)) : (isMerging ? (1 - 0.35 * mergeProgress) : 1);
+
+          mCtx.globalAlpha = present ? 0.95 : 0.25;
+          mCtx.fillStyle = c.col;
+          mCtx.beginPath();
+          mCtx.arc(dotX, dotY, (present ? 7.5 : 4.2) * bounce, 0, Math.PI * 2);
+          mCtx.fill();
+
+          mCtx.globalAlpha = present ? 0.95 : 0.4;
+          mCtx.fillStyle = "#e4e4e7";
+          mCtx.font = "bold 10px Consolas, monospace";
+          mCtx.textAlign = "left";
+          mCtx.textBaseline = "middle";
+          mCtx.fillText(`${c.ch}${String(c.code).padStart(2, "0")}`, 6, c.y);
+        });
+        mCtx.globalAlpha = 1;
+
+        if (mergedReady) {
+          const wave = Math.sin(pEase * Math.PI);
+          mCtx.strokeStyle = `rgba(255, 255, 255, ${(1 - pEase) * 0.75})`;
+          mCtx.lineWidth = 2;
+          mCtx.beginPath();
+          mCtx.arc(mergeX, centerY, 14 + pEase * 14, 0, Math.PI * 2);
+          mCtx.stroke();
+
+          mCtx.save();
+          mCtx.translate(mergeX, centerY);
+          mCtx.rotate(pEase * Math.PI * 1.5);
+          mCtx.strokeStyle = "rgba(196, 181, 253, 0.85)";
+          mCtx.lineWidth = 1.6;
+          mCtx.setLineDash([8, 6]);
+          mCtx.beginPath();
+          mCtx.arc(0, 0, 17, 0, Math.PI * 2);
+          mCtx.stroke();
+          mCtx.restore();
+
+          mCtx.fillStyle = `rgb(${r255}, ${g255}, ${b255})`;
+          mCtx.beginPath();
+          mCtx.arc(mergeX, centerY, 12.5 + 3.5 * wave, 0, Math.PI * 2);
+          mCtx.fill();
+          mCtx.strokeStyle = "#ffffff";
+          mCtx.lineWidth = 1.8;
+          mCtx.stroke();
+        } else {
+          const readyCount = (gotCh[0] ? 1 : 0) + (gotCh[1] ? 1 : 0) + (gotCh[2] ? 1 : 0);
+          mCtx.fillStyle = "rgba(255,255,255,0.06)";
+          mCtx.beginPath();
+          mCtx.arc(mergeX, centerY, 12, 0, Math.PI * 2);
+          mCtx.fill();
+
+          if (readyCount > 0) {
+            mCtx.strokeStyle = "#a78bfa";
+            mCtx.lineWidth = 1.8;
+            mCtx.beginPath();
+            mCtx.arc(mergeX, centerY, 13.5, -Math.PI * 0.5, -Math.PI * 0.5 + (Math.PI * 2 * readyCount) / 3);
+            mCtx.stroke();
+          } else {
+            mCtx.strokeStyle = "rgba(255,255,255,0.22)";
+            mCtx.setLineDash([3, 3]);
+            mCtx.lineWidth = 1.2;
+            mCtx.stroke();
+            mCtx.setLineDash([]);
+          }
+        }
+
+        // 3. MATRIX
+        const xSize = resize(matrixCanvas);
+        xCtx.setTransform(xSize.dpr, 0, 0, xSize.dpr, 0, 0);
+        xCtx.clearRect(0, 0, xSize.w, xSize.h);
+        const xPad = 4;
+        const xSlot = (xSize.w - xPad * 2) / MATRIX_SLOTS;
+        const xMid = xSize.h * 0.5;
+        const xRad = Math.min(xSlot * 0.36, 10);
+        const xOffset = (1 - easeOut(matrixShift)) * xSlot;
+
+        for (let i = 0; i < MATRIX_SLOTS; i++) {
+          const px = matrixQueue[i];
+          const x = xPad + i * xSlot + xOffset + xSlot * 0.5;
+          if (x < xPad - xRad || x > xSize.w - xPad + xRad) continue;
+          xCtx.fillStyle = `rgb(${lv255(px.r)}, ${lv255(px.g)}, ${lv255(px.b)})`;
+          xCtx.beginPath();
+          xCtx.arc(x, xMid, i === 0 && matrixShift > 0 ? xRad * 1.15 : xRad, 0, Math.PI * 2);
+          xCtx.fill();
+          if (i === 0 && matrixShift > 0.05) {
+            xCtx.strokeStyle = "#ffffff";
+            xCtx.lineWidth = 1.6;
+            xCtx.stroke();
+          }
+        }
+
+        requestAnimationFrame(render);
+      }
+
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html> 

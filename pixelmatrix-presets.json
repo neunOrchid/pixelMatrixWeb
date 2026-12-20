@@ -1,0 +1,240 @@
+{
+  "version": "2.3",
+  "randomizeFirst": true,
+  "textPresets": [
+    {
+      "name": "PIXELMATRIX · INTRO",
+      "sw": 48,
+      "sh": 16,
+      "mode": 127,
+      "type": "text",
+      "text": "pixelMatrix · VRChat OSC Duplex Display · 8,000 Colors · "
+    },
+    {
+      "name": "PIXELMATRIX · SPEC",
+      "sw": 48,
+      "sh": 16,
+      "mode": 127,
+      "type": "text",
+      "text": "9~12 Synced Bits · Dirty Mask Auto-Advance · "
+    },
+    {
+      "name": "PIXELMATRIX · DUPLEX",
+      "sw": 64,
+      "sh": 16,
+      "mode": 127,
+      "type": "text",
+      "text": "Float ±Code / 127 · ACK Handshake · Zero Frame Drop · "
+    },
+    {
+      "name": "PIXELMATRIX · COMPACT",
+      "sw": 32,
+      "sh": 12,
+      "mode": 127,
+      "type": "text",
+      "text": "OSC MATRIX · "
+    }
+  ],
+  "imagePresets": [
+    {
+      "name": "SOLAR ECLIPSE",
+      "sw": 16,
+      "sh": 16,
+      "mode": 126,
+      "type": "image",
+      "pattern": "eclipse"
+    },
+    {
+      "name": "NEON PRISM",
+      "sw": 12,
+      "sh": 10,
+      "mode": 126,
+      "type": "image",
+      "pattern": "prism"
+    },
+    {
+      "name": "PIXEL HEART",
+      "sw": 12,
+      "sh": 10,
+      "mode": 126,
+      "type": "image",
+      "pattern": "heart"
+    },
+    {
+      "name": "AURORA WAVE",
+      "sw": 16,
+      "sh": 10,
+      "mode": 126,
+      "type": "image",
+      "pattern": "wave"
+    },
+    {
+      "name": "CHECKER GRID",
+      "sw": 10,
+      "sh": 10,
+      "mode": 126,
+      "type": "image",
+      "pattern": "checker"
+    },
+    {
+      "name": "CRT SCANLINE",
+      "sw": 20,
+      "sh": 10,
+      "mode": 126,
+      "type": "image",
+      "pattern": "scanline"
+    },
+    {
+      "name": "CONCENTRIC RINGS",
+      "sw": 16,
+      "sh": 16,
+      "mode": 126,
+      "type": "image",
+      "pattern": "rings"
+    },
+    {
+      "name": "RGB BARS",
+      "sw": 24,
+      "sh": 12,
+      "mode": 126,
+      "type": "image",
+      "pattern": "rgb_bars"
+    },
+    {
+      "name": "DIAGONAL SWEEP",
+      "sw": 12,
+      "sh": 8,
+      "mode": 126,
+      "type": "image",
+      "pattern": "diagonal_sweep"
+    },
+    {
+      "name": "DIAMOND CORE",
+      "sw": 8,
+      "sh": 12,
+      "mode": 126,
+      "type": "image",
+      "pattern": "diamond"
+    },
+    {
+      "name": "CROSSHAIR HUD",
+      "sw": 24,
+      "sh": 16,
+      "mode": 126,
+      "type": "image",
+      "pattern": "crosshair"
+    },
+    {
+      "name": "PLASMA GRADIENT",
+      "sw": 32,
+      "sh": 16,
+      "mode": 126,
+      "type": "image",
+      "pattern": "plasma"
+    },
+    {
+      "name": "MATRIX RAIN",
+      "sw": 16,
+      "sh": 20,
+      "mode": 126,
+      "type": "image",
+      "pattern": "matrix_rain"
+    },
+    {
+      "name": "CHEVRON PULSE",
+      "sw": 20,
+      "sh": 12,
+      "mode": 126,
+      "type": "image",
+      "pattern": "chevron"
+    },
+    {
+      "name": "HEX HONEYCOMB",
+      "sw": 18,
+      "sh": 14,
+      "mode": 126,
+      "type": "image",
+      "pattern": "honeycomb"
+    },
+    {
+      "name": "VORONOI CELLS",
+      "sw": 24,
+      "sh": 18,
+      "mode": 126,
+      "type": "image",
+      "pattern": "voronoi"
+    },
+    {
+      "name": "RADIAL STARBURST",
+      "sw": 16,
+      "sh": 16,
+      "mode": 126,
+      "type": "image",
+      "pattern": "starburst"
+    },
+    {
+      "name": "LISSAJOUS SCOPE",
+      "sw": 28,
+      "sh": 14,
+      "mode": 126,
+      "type": "image",
+      "pattern": "lissajous"
+    },
+    {
+      "name": "SYNTH HORIZON",
+      "sw": 32,
+      "sh": 12,
+      "mode": 126,
+      "type": "image",
+      "pattern": "synth_horizon"
+    },
+    {
+      "name": "TARTAN PLAID",
+      "sw": 14,
+      "sh": 14,
+      "mode": 126,
+      "type": "image",
+      "pattern": "tartan"
+    },
+    {
+      "name": "SPIRAL VORTEX",
+      "sw": 20,
+      "sh": 20,
+      "mode": 126,
+      "type": "image",
+      "pattern": "spiral"
+    },
+    {
+      "name": "DUAL EQUILIZER",
+      "sw": 24,
+      "sh": 10,
+      "mode": 126,
+      "type": "image",
+      "pattern": "equalizer"
+    },
+    {
+      "name": "ISOMETRIC CUBE",
+      "sw": 12,
+      "sh": 12,
+      "mode": 126,
+      "type": "image",
+      "pattern": "iso_cube"
+    },
+    {
+      "name": "PIXEL SKULL",
+      "sw": 12,
+      "sh": 12,
+      "mode": 126,
+      "type": "image",
+      "pattern": "skull"
+    },
+    {
+      "name": "HYPERBOLIC GRID",
+      "sw": 32,
+      "sh": 20,
+      "mode": 126,
+      "type": "image",
+      "pattern": "hyperbolic"
+    }
+  ]
+}

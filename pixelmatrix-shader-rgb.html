@@ -1,0 +1,657 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>pixelMatrix · Packetizer</title>
+  <style>
+    * { box-sizing: border-box; border-radius: 0 !important; }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      color: #e4e4e7;
+      font-family: Consolas, "Microsoft YaHei UI", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 36px;
+      overflow: hidden;
+      user-select: none;
+      pointer-events: none;
+    }
+
+    .pm-cinema {
+      width: 100%;
+      max-width: 1840px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .pm-main-heading {
+      margin: 0;
+      font-family: "Microsoft YaHei UI", "PingFang SC", Consolas, sans-serif;
+      font-size: clamp(28px, 3vw, 46px);
+      font-weight: 700;
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      color: #f4f4f5;
+    }
+
+    .pm-stage {
+      display: grid;
+      grid-template-columns: minmax(230px, 1fr) 22px 136px 22px minmax(250px, 1.05fr) 22px 158px 22px minmax(260px, 1.15fr);
+      gap: 0;
+      align-items: center;
+    }
+
+    .pm-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .pm-col.is-mid {
+      align-self: center;
+      padding: 0 10px;
+    }
+
+    .pm-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 0 6px;
+      height: 20px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    .pm-sub-title {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 700;
+      color: #a1a1aa;
+      letter-spacing: 0.04em;
+    }
+
+    .pm-meta {
+      font-size: 11px;
+      color: rgba(228, 228, 231, 0.58);
+      font-variant-numeric: tabular-nums;
+      flex-shrink: 0;
+    }
+
+    .pm-canvas-box {
+      height: 256px;
+      width: 100%;
+      padding: 0 6px;
+      overflow: hidden;
+    }
+    .pm-canvas-box canvas { display: block; width: 100%; height: 100%; }
+
+    .pm-rail-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-self: center;
+    }
+
+    .pm-rail-spacer {
+      height: 20px;
+    }
+
+    .pm-rail {
+      height: 256px;
+      width: 22px;
+      background: #6d28d9;
+      color: #ffffff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      writing-mode: vertical-rl;
+      transform: rotate(180deg);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      flex-shrink: 0;
+    }
+
+    .pm-bus {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 13px;
+      height: 256px;
+    }
+
+    .pm-lane { display: flex; flex-direction: column; gap: 4px; }
+    .pm-lane-head {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: rgba(228, 228, 231, 0.72);
+    }
+
+    .pm-lane-track {
+      position: relative;
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.12);
+      overflow: hidden;
+    }
+
+    .pm-pulse {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 32px;
+      height: 100%;
+      background: #a78bfa;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+  </style>
+</head>
+<body>
+  <section class="pm-cinema">
+    <h1 class="pm-main-heading" id="mainHeading">发包器是如何工作的</h1>
+
+    <div class="pm-stage">
+      <!-- 1. strip -->
+      <div class="pm-col">
+        <div class="pm-head">
+          <span class="pm-sub-title" id="lblSrc">STRIP</span>
+          <span class="pm-meta" id="metaSrc">PX 01/16</span>
+        </div>
+        <div class="pm-canvas-box"><canvas id="srcCanvas"></canvas></div>
+      </div>
+
+      <!-- 2. src纯色 -->
+      <div class="pm-rail-wrap">
+        <div class="pm-rail-spacer"></div>
+        <div class="pm-rail">SRC</div>
+      </div>
+
+      <!-- 3. 左传输动画：单条颜色送入 -->
+      <div class="pm-col is-mid">
+        <div class="pm-rail-spacer"></div>
+        <div class="pm-bus">
+          <div class="pm-lane">
+            <div class="pm-lane-head"><span>IN</span><span id="inTag">RGB</span></div>
+            <div class="pm-lane-track"><div class="pm-pulse" id="pulseIn"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. rgb纯色 -->
+      <div class="pm-rail-wrap">
+        <div class="pm-rail-spacer"></div>
+        <div class="pm-rail">RGB</div>
+      </div>
+
+      <!-- 5. rgb：左上目标色圆点 + 20阶三色横条 + 右侧三颗实时转换亮度 RGB 圆点 -->
+      <div class="pm-col">
+        <div class="pm-head">
+          <span class="pm-sub-title" id="lblSplit">SPLIT</span>
+          <span class="pm-meta" id="metaSplit">R:-- G:-- B:--</span>
+        </div>
+        <div class="pm-canvas-box"><canvas id="splitCanvas"></canvas></div>
+      </div>
+
+      <!-- 6. rgb纯色 -->
+      <div class="pm-rail-wrap">
+        <div class="pm-rail-spacer"></div>
+        <div class="pm-rail">RGB</div>
+      </div>
+
+      <!-- 7. 右传输动画：TX·R / TX·G / TX·B 三条 + 合并 ACK 单条反馈三次 -->
+      <div class="pm-col is-mid">
+        <div class="pm-rail-spacer"></div>
+        <div class="pm-bus">
+          <div class="pm-lane">
+            <div class="pm-lane-head"><span style="color:#f87171;">TX·R</span><span id="txRTag">00</span></div>
+            <div class="pm-lane-track"><div class="pm-pulse" id="pulseTxR" style="background:#ef4444;"></div></div>
+          </div>
+          <div class="pm-lane">
+            <div class="pm-lane-head"><span style="color:#4ade80;">TX·G</span><span id="txGTag">00</span></div>
+            <div class="pm-lane-track"><div class="pm-pulse" id="pulseTxG" style="background:#22c55e;"></div></div>
+          </div>
+          <div class="pm-lane">
+            <div class="pm-lane-head"><span style="color:#38bdf8;">TX·B</span><span id="txBTag">00</span></div>
+            <div class="pm-lane-track"><div class="pm-pulse" id="pulseTxB" style="background:#3b82f6;"></div></div>
+          </div>
+          <div class="pm-lane">
+            <div class="pm-lane-head"><span style="color:#4ade80;">ACK</span><span id="ackTag">0/3</span></div>
+            <div class="pm-lane-track"><div class="pm-pulse" id="pulseAck" style="background:#4ade80;"></div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 8. tx纯色 -->
+      <div class="pm-rail-wrap">
+        <div class="pm-rail-spacer"></div>
+        <div class="pm-rail">TX</div>
+      </div>
+
+      <!-- 9. stream -->
+      <div class="pm-col">
+        <div class="pm-head">
+          <span class="pm-sub-title" id="lblTx">STREAM</span>
+          <span class="pm-meta" id="metaTx">R·G·B →</span>
+        </div>
+        <div class="pm-canvas-box"><canvas id="txCanvas"></canvas></div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      const I18N = {
+        "zh-CN": { main: "发包器是如何工作的", src: "STRIP", split: "SPLIT", tx: "STREAM" },
+        "zh-TW": { main: "發包器是如何運作的", src: "STRIP", split: "SPLIT", tx: "STREAM" },
+        "en":    { main: "How the Packetizer Works", src: "STRIP", split: "SPLIT", tx: "STREAM" },
+        "ja":    { main: "パケタイザはどのように動作するか", src: "STRIP", split: "SPLIT", tx: "STREAM" }
+      };
+
+      const mainHeading = document.getElementById("mainHeading");
+      const lblSrc = document.getElementById("lblSrc");
+      const lblSplit = document.getElementById("lblSplit");
+      const lblTx = document.getElementById("lblTx");
+
+      function applyLang() {
+        const lang = localStorage.getItem("pm_lang") || "zh-CN";
+        const d = I18N[lang] || I18N["zh-CN"];
+        document.documentElement.lang = lang;
+        mainHeading.textContent = d.main;
+        lblSrc.textContent = d.src;
+        lblSplit.textContent = d.split;
+        lblTx.textContent = d.tx;
+      }
+
+      window.addEventListener("storage", (e) => { if (e.key === "pm_lang") applyLang(); });
+      setInterval(applyLang, 400);
+      applyLang();
+
+      const STRIP_SLOTS = 16;
+      const STREAM_SLOTS = 32;
+      const POOL_SIZE = 64;
+
+      const srcCanvas = document.getElementById("srcCanvas");
+      const splitCanvas = document.getElementById("splitCanvas");
+      const txCanvas = document.getElementById("txCanvas");
+      const sCtx = srcCanvas.getContext("2d");
+      const pCtx = splitCanvas.getContext("2d");
+      const tCtx = txCanvas.getContext("2d");
+
+      const pulseIn = document.getElementById("pulseIn");
+      const pulseTxR = document.getElementById("pulseTxR");
+      const pulseTxG = document.getElementById("pulseTxG");
+      const pulseTxB = document.getElementById("pulseTxB");
+      const pulseAck = document.getElementById("pulseAck");
+
+      const inTag = document.getElementById("inTag");
+      const txRTag = document.getElementById("txRTag");
+      const txGTag = document.getElementById("txGTag");
+      const txBTag = document.getElementById("txBTag");
+      const ackTag = document.getElementById("ackTag");
+      const metaSrc = document.getElementById("metaSrc");
+      const metaSplit = document.getElementById("metaSplit");
+
+      const colorPool = Array.from({ length: POOL_SIZE }, (_, i) => {
+        const hue = (i / POOL_SIZE) * 360;
+        const r = Math.round((0.5 + 0.5 * Math.sin((hue * Math.PI) / 180)) * 19) + 1;
+        const g = Math.round((0.5 + 0.5 * Math.sin(((hue + 120) * Math.PI) / 180)) * 19) + 1;
+        const b = Math.round((0.5 + 0.5 * Math.sin(((hue + 240) * Math.PI) / 180)) * 19) + 1;
+        return { r, g, b };
+      });
+
+      const lv255 = (lv) => Math.round(((lv - 1) / 19) * 255);
+      const easeOut = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+      const moveLinear = (cur, target, maxStep) => {
+        if (Math.abs(target - cur) <= maxStep) return target;
+        return cur + Math.sign(target - cur) * maxStep;
+      };
+
+      let poolCursor = 0;
+      let srcQueue = Array.from({ length: STRIP_SLOTS }, () => colorPool[poolCursor++ % POOL_SIZE]);
+      let srcShift = 0;
+
+      let stage = 0;
+      let stageT = 0;
+      let currentPixel = srcQueue[STRIP_SLOTS - 1];
+      let ackCount = 0;
+      let activeCh = -1;
+
+      let txQueue = [];
+      let txShift = 0;
+      let lastNow = performance.now();
+
+      const barState = [
+        { ratio: currentPixel.r / 20, prevRatio: currentPixel.r / 20, lit: 0.65, sweep: 0 },
+        { ratio: currentPixel.g / 20, prevRatio: currentPixel.g / 20, lit: 0.65, sweep: 0 },
+        { ratio: currentPixel.b / 20, prevRatio: currentPixel.b / 20, lit: 0.65, sweep: 0 }
+      ];
+
+      function triggerBarLight(idx) {
+        barState[idx].lit = 1;
+        barState[idx].sweep = 1;
+      }
+
+      function resize(c) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.max(10, c.clientWidth);
+        const h = Math.max(10, c.clientHeight);
+        c.width = Math.round(w * dpr);
+        c.height = Math.round(h * dpr);
+        return { dpr, w, h };
+      }
+
+      function pushPacket(ch, lv) {
+        const code = ch === "R" ? lv : (ch === "G" ? 20 + lv : 40 + lv);
+        const v = lv255(lv);
+        const color = ch === "R"
+          ? `rgb(${v}, 20, 20)`
+          : (ch === "G" ? `rgb(20, ${v}, 48)` : `rgb(16, ${Math.round(v * 0.34)}, ${Math.max(96, v)})`);
+        txQueue.unshift({ ch, lv, code, color });
+        if (txQueue.length > STREAM_SLOTS) txQueue.pop();
+        txShift = 1;
+
+        if (ch === "R") txRTag.textContent = String(code).padStart(2, "0");
+        if (ch === "G") txGTag.textContent = String(code).padStart(2, "0");
+        if (ch === "B") txBTag.textContent = String(code).padStart(2, "0");
+      }
+
+      function consumeRightmostStripPixel() {
+        const popped = srcQueue.pop() || colorPool[poolCursor++ % POOL_SIZE];
+        srcQueue.unshift(colorPool[poolCursor++ % POOL_SIZE]);
+        srcShift = 1;
+        return popped;
+      }
+
+      function render(now) {
+        const dt = Math.min(0.1, (now - lastNow) / 1000);
+        lastNow = now;
+
+        const dur = stage === 0 ? 0.42 : (stage % 2 === 1 ? 0.30 : 0.22);
+        stageT += dt / dur;
+
+        if (stageT >= 1) {
+          stageT = 0;
+          if (stage === 0) {
+            currentPixel = consumeRightmostStripPixel();
+            ackCount = 0;
+            activeCh = -1;
+            stage = 1;
+          } else if (stage === 1) {
+            activeCh = 0;
+            triggerBarLight(0);
+            pushPacket("R", currentPixel.r);
+            stage = 2;
+          } else if (stage === 2) {
+            ackCount = 1;
+            stage = 3;
+          } else if (stage === 3) {
+            activeCh = 1;
+            triggerBarLight(1);
+            pushPacket("G", currentPixel.g);
+            stage = 4;
+          } else if (stage === 4) {
+            ackCount = 2;
+            stage = 5;
+          } else if (stage === 5) {
+            activeCh = 2;
+            triggerBarLight(2);
+            pushPacket("B", currentPixel.b);
+            stage = 6;
+          } else {
+            ackCount = 3;
+            activeCh = -1;
+            stage = 0;
+          }
+        }
+
+        if (srcShift > 0) srcShift = Math.max(0, srcShift - dt * 5.2);
+        if (txShift > 0) txShift = Math.max(0, txShift - dt * 5.8);
+
+        const pEase = easeOut(stageT);
+
+        const wIn = Math.max(24, (pulseIn.parentElement?.clientWidth || 110) - 32);
+        if (stage === 0) {
+          pulseIn.style.opacity = "1";
+          pulseIn.style.background = `rgb(${lv255(currentPixel.r)}, ${lv255(currentPixel.g)}, ${lv255(currentPixel.b)})`;
+          pulseIn.style.transform = `translate3d(${pEase * wIn}px, 0, 0)`;
+          inTag.textContent = "SEND";
+        } else {
+          pulseIn.style.opacity = "0";
+          inTag.textContent = "RGB";
+        }
+
+        const wTx = Math.max(24, (pulseTxR.parentElement?.clientWidth || 130) - 32);
+        pulseTxR.style.opacity = stage === 1 ? "1" : "0";
+        pulseTxG.style.opacity = stage === 3 ? "1" : "0";
+        pulseTxB.style.opacity = stage === 5 ? "1" : "0";
+        if (stage === 1) pulseTxR.style.transform = `translate3d(${pEase * wTx}px, 0, 0)`;
+        if (stage === 3) pulseTxG.style.transform = `translate3d(${pEase * wTx}px, 0, 0)`;
+        if (stage === 5) pulseTxB.style.transform = `translate3d(${pEase * wTx}px, 0, 0)`;
+
+        const isAckStage = stage === 2 || stage === 4 || stage === 6;
+        pulseAck.style.opacity = isAckStage ? "1" : "0";
+        if (isAckStage) {
+          pulseAck.style.transform = `translate3d(${(1 - pEase) * wTx}px, 0, 0)`;
+          ackTag.textContent = `${stage / 2}/3`;
+        } else {
+          ackTag.textContent = `${ackCount}/3`;
+        }
+
+        metaSrc.textContent = `PX ${String((poolCursor % POOL_SIZE) + 1).padStart(2, "0")}/${POOL_SIZE}`;
+        metaSplit.textContent = `R:${String(currentPixel.r).padStart(2, "0")} G:${String(currentPixel.g).padStart(2, "0")} B:${String(currentPixel.b).padStart(2, "0")}`;
+
+        // 1. strip
+        const sSize = resize(srcCanvas);
+        sCtx.setTransform(sSize.dpr, 0, 0, sSize.dpr, 0, 0);
+        sCtx.clearRect(0, 0, sSize.w, sSize.h);
+        const sPad = 4;
+        const sSlot = (sSize.w - sPad * 2) / STRIP_SLOTS;
+        const sMid = sSize.h * 0.5;
+        const sRad = Math.min(sSlot * 0.36, 10);
+        const sOffset = (1 - easeOut(srcShift)) * sSlot;
+
+        for (let i = 0; i < STRIP_SLOTS; i++) {
+          const item = i === STRIP_SLOTS - 1 ? currentPixel : srcQueue[i];
+          const x = sPad + i * sSlot + sOffset + sSlot * 0.5;
+          if (x < sPad - sRad || x > sSize.w - sPad + sRad) continue;
+          const isRightHead = i === STRIP_SLOTS - 1;
+          sCtx.fillStyle = `rgb(${lv255(item.r)}, ${lv255(item.g)}, ${lv255(item.b)})`;
+          sCtx.beginPath();
+          sCtx.arc(x, sMid, isRightHead ? sRad * 1.16 : sRad, 0, Math.PI * 2);
+          sCtx.fill();
+          if (isRightHead) {
+            sCtx.strokeStyle = "#ffffff";
+            sCtx.lineWidth = 1.6;
+            sCtx.stroke();
+          }
+        }
+
+        // 2. rgb（20阶横条：点亮动画 + 线性左右位移 + 方向指示）
+        const pSize = resize(splitCanvas);
+        pCtx.setTransform(pSize.dpr, 0, 0, pSize.dpr, 0, 0);
+        pCtx.clearRect(0, 0, pSize.w, pSize.h);
+
+        const r255 = lv255(currentPixel.r);
+        const g255 = lv255(currentPixel.g);
+        const b255 = lv255(currentPixel.b);
+
+        const targetY = 24;
+        pCtx.fillStyle = `rgb(${r255}, ${g255}, ${b255})`;
+        pCtx.beginPath();
+        pCtx.arc(22, targetY, 12, 0, Math.PI * 2);
+        pCtx.fill();
+        pCtx.strokeStyle = "#ffffff";
+        pCtx.lineWidth = 1.5;
+        pCtx.stroke();
+
+        const bars = [
+          { ch: "R", y: pSize.h * 0.34, lv: currentPixel.r, lv255: r255, fullCol: "rgb(255, 0, 0)", code: currentPixel.r, idx: 0 },
+          { ch: "G", y: pSize.h * 0.56, lv: currentPixel.g, lv255: g255, fullCol: "rgb(0, 255, 0)", code: 20 + currentPixel.g, idx: 1 },
+          { ch: "B", y: pSize.h * 0.78, lv: currentPixel.b, lv255: b255, fullCol: "rgb(24, 112, 255)", code: 40 + currentPixel.b, idx: 2 }
+        ];
+        const barX = 42;
+        const dotX = pSize.w - 22;
+        const barMaxW = Math.max(40, dotX - barX - 24);
+
+        bars.forEach((b) => {
+          const st = barState[b.idx];
+          const targetRatio = b.lv / 20;
+          const isAct = activeCh === b.idx;
+          const isAcked = ackCount > b.idx;
+
+          if (Math.abs(targetRatio - st.prevRatio) > 0.001 && Math.abs(st.ratio - st.prevRatio) < 0.01) {
+            st.prevRatio = st.ratio;
+          }
+
+          const prevRatio = st.ratio;
+          st.ratio = moveLinear(st.ratio, targetRatio, dt * 0.9);
+          const deltaDir = Math.sign(st.ratio - prevRatio);
+
+          if (Math.abs(st.ratio - targetRatio) < 0.002) {
+            st.prevRatio = targetRatio;
+          }
+
+          if (isAct) st.lit = Math.min(1, st.lit + dt * 5);
+          else st.lit = Math.max(isAcked ? 0.92 : 0.65, st.lit - dt * 1.4);
+          if (st.sweep > 0) st.sweep = Math.max(0, st.sweep - dt * 2.8);
+
+          // 20 阶底槽与刻度
+          pCtx.fillStyle = "rgba(255,255,255,0.10)";
+          pCtx.fillRect(barX, b.y - 7, barMaxW, 14);
+          pCtx.fillStyle = "rgba(255,255,255,0.12)";
+          for (let step = 1; step < 20; step++) {
+            const tx = barX + (barMaxW * step) / 20;
+            pCtx.fillRect(tx, b.y - 4, 1, 8);
+          }
+
+          // 目标落点刻度线
+          const targetX = barX + barMaxW * targetRatio;
+          pCtx.fillStyle = "rgba(255,255,255,0.35)";
+          pCtx.fillRect(targetX - 0.5, b.y - 9, 1, 18);
+
+          // 横条主体 + 点亮发光
+          const barW = Math.max(4, barMaxW * st.ratio);
+          pCtx.save();
+          pCtx.globalAlpha = isAct ? 1 : (0.45 + 0.55 * st.lit);
+          if (isAct || st.sweep > 0.2) {
+            pCtx.shadowColor = b.fullCol;
+            pCtx.shadowBlur = 10 * Math.max(isAct ? 1 : 0, st.sweep);
+          }
+          pCtx.fillStyle = b.fullCol;
+          pCtx.fillRect(barX, b.y - 7, barW, 14);
+          pCtx.restore();
+
+          // 点亮扫光带
+          if (st.sweep > 0) {
+            const sweepPos = (1 - st.sweep) * barW;
+            const sweepW = Math.min(18, barW);
+            pCtx.fillStyle = `rgba(255,255,255,${st.sweep * 0.65})`;
+            pCtx.fillRect(barX + sweepPos - sweepW * 0.5, b.y - 7, sweepW, 14);
+          }
+
+          // 条尾亮标 + 左右位移方向三角
+          const tipX = barX + barW;
+          pCtx.fillStyle = "#ffffff";
+          pCtx.fillRect(tipX - 1.5, b.y - 8.5, 2, 17);
+          if (deltaDir !== 0) {
+            pCtx.fillStyle = "#f4f4f5";
+            pCtx.beginPath();
+            if (deltaDir > 0) {
+              pCtx.moveTo(tipX + 2, b.y - 4);
+              pCtx.lineTo(tipX + 7, b.y);
+              pCtx.lineTo(tipX + 2, b.y + 4);
+            } else {
+              pCtx.moveTo(tipX - 2, b.y - 4);
+              pCtx.lineTo(tipX - 7, b.y);
+              pCtx.lineTo(tipX - 2, b.y + 4);
+            }
+            pCtx.closePath();
+            pCtx.fill();
+          }
+
+          const liveScale = isAct ? (0.85 + 0.3 * pEase) : (isAcked ? 1 : 0.45);
+          const liveAlpha = isAct ? 1 : (isAcked ? 0.95 : 0.3);
+          pCtx.globalAlpha = liveAlpha;
+          pCtx.fillStyle = b.idx === 0
+            ? `rgb(${b.lv255}, 20, 20)`
+            : (b.idx === 1
+                ? `rgb(20, ${b.lv255}, 48)`
+                : `rgb(16, ${Math.round(b.lv255 * 0.34)}, ${Math.max(96, b.lv255)})`);
+          pCtx.beginPath();
+          pCtx.arc(dotX, b.y, 11 * liveScale, 0, Math.PI * 2);
+          pCtx.fill();
+          if (isAct || isAcked) {
+            pCtx.strokeStyle = isAct ? "#ffffff" : "rgba(255,255,255,0.55)";
+            pCtx.lineWidth = isAct ? 1.8 : 1.1;
+            pCtx.stroke();
+          }
+
+          pCtx.globalAlpha = 0.9;
+          pCtx.fillStyle = "#e4e4e7";
+          pCtx.font = "bold 10px Consolas, monospace";
+          pCtx.textAlign = "left";
+          pCtx.textBaseline = "middle";
+          pCtx.fillText(`${b.ch}${String(b.code).padStart(2, "0")}`, 6, b.y);
+        });
+        pCtx.globalAlpha = 1;
+
+        // 3. stream
+        const tSize = resize(txCanvas);
+        tCtx.setTransform(tSize.dpr, 0, 0, tSize.dpr, 0, 0);
+        tCtx.clearRect(0, 0, tSize.w, tSize.h);
+
+        const padX = 4;
+        const slotW = Math.max(12, (tSize.w - padX * 2) / STREAM_SLOTS);
+        const midY = tSize.h * 0.5;
+        const baseR = Math.min(slotW * 0.4, 10.5);
+        const tOffset = (1 - easeOut(txShift)) * slotW;
+
+        for (let i = 0; i < txQueue.length; i++) {
+          const pkt = txQueue[i];
+          const x = padX + i * slotW + tOffset + slotW * 0.5;
+          if (x < padX - baseR || x > tSize.w - padX + baseR * 1.4) continue;
+
+          tCtx.fillStyle = pkt.color;
+          tCtx.beginPath();
+          tCtx.arc(x, midY, baseR, 0, Math.PI * 2);
+          tCtx.fill();
+
+          if (i < 6 && baseR >= 7) {
+            tCtx.fillStyle = "#ffffff";
+            tCtx.font = "bold 9px Consolas, monospace";
+            tCtx.textAlign = "center";
+            tCtx.textBaseline = "middle";
+            tCtx.fillText(pkt.ch, x, midY);
+          }
+
+          if (i === 0) {
+            tCtx.strokeStyle = "#ffffff";
+            tCtx.lineWidth = 1.6;
+            tCtx.beginPath();
+            tCtx.arc(x, midY, baseR * 1.15, 0, Math.PI * 2);
+            tCtx.stroke();
+          }
+        }
+
+        requestAnimationFrame(render);
+      }
+
+      requestAnimationFrame(render);
+    })();
+  </script>
+</body>
+</html>

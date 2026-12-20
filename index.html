@@ -1,0 +1,690 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" href="data:," />
+  <title>pixelMatrix</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body data-theme="purple">
+  <!-- 最顶层挂机帘幕 UI -->
+  <header id="screensaver" class="screensaver is-open" data-theme="purple" aria-live="polite">
+    <div id="bgTransition" class="bg-transition" aria-hidden="true"></div>
+
+    <div class="ss-inner">
+      <div class="stage" id="dotStage">
+        <canvas id="dotCanvas" class="dot-canvas" aria-label="pixelMatrix"></canvas>
+        <span id="srText" class="sr-only">pixelMatrix</span>
+      </div>
+    </div>
+
+    <div class="ss-baseline"></div>
+
+    <div class="hud hud-left" id="hudLeft">purple · pixelMatrix · focus</div>
+    <div class="hud hud-right" id="hudRight">GRID --×-- · MID</div>
+    <div class="ss-hint" id="ssHint">滚动 / 点击进入</div>
+  </header>
+
+  <!-- 独立的固定页面内容区（内容由外部 content.html 驱动） -->
+  <main id="contentArea" class="content-area">
+    <div id="contentInner" class="content-inner"></div>
+  </main>
+
+  <script>
+    const IDLE_TIMEOUT_MS = 120000;  // 长时间未操作阈值：2 分钟
+    const CYCLE_MS = 12000;          // 挂机动画总周期：12 秒
+    const RES_LEAD_MS = 2000;        // 提前 2 秒换分辨率
+    const TITLE_HEIGHT = 56;         // 收起后顶部标题栏高度
+    const POINTER_MOVE_THRESHOLD_PX = 10; // 光标累计移动超过 10px 才算有效活动，过滤轻微漂移
+
+    const BASE_TEXT = "pixelMatrix";
+    const SUFFIX_TEXT = "Eco";
+    const FULL_TEXT = BASE_TEXT + SUFFIX_TEXT;
+    const TRANSITIONS = ["focus", "fade", "sweep"];
+    const DENSITY_STEPS = [
+      { label: "LOW",  scale: 2.10 },
+      { label: "MID",  scale: 1.05 },
+      { label: "HIGH", scale: 0.58 }
+    ];
+    const THEME_BG = { purple: "#5b21b6", dark: "#181818" };
+    const WAVE_DIRS = ["tl-br", "tr-bl", "bl-tr", "br-tl"];
+
+    // 帘幕状态：0 = 收起在顶部 56px，1 = 盖满全屏
+    let isFirstRun = true;           // 首次进入随滚轮线性推上去，且 contentArea 跟着拉上来
+    let isSaverOpen = true;
+    let isContentInteractive = false;
+    let curtainProgress = 1;
+    let contentProgress = 1;         // 1 = 在屏幕下方, 0 = 完全贴合到 56px 顶部
+    let targetCurtain = 1;
+    let curtainVelocity = 0;
+    let idleTimer = null;
+    let lastActivityAt = 0;
+    let lastPointerPos = null;       // { x, y }，统一使用主窗口视口坐标
+
+    // 防止收起期间重复触发“黑底 -> 紫底”打断转场动画
+    let isResettingToPurple = false;
+
+    // 挂机动画状态
+    let isEco = false;
+    let ecoProgress = 0;
+    let densityIdx = 1;
+    let startScale = DENSITY_STEPS[1].scale;
+    let currentScale = DENSITY_STEPS[1].scale;
+    let targetScale = DENSITY_STEPS[1].scale;
+    let transitionIdx = 0;
+    let waveDirIdx = 0;
+    let transitionTimer = null;
+    let fgTimer = null;              // 控制前景文字色在扫描线经过时再切换
+    let resTimer = null;
+    let themeTimer = null;
+
+    let scaleAnim = { active: false, startTime: 0, duration: 900, dir: "tl-br" };
+    let animState = { active: false, startP: 0, endP: 0, startTime: 0, duration: 500, isEcoTarget: false };
+
+    const screensaver = document.getElementById("screensaver");
+    const contentArea = document.getElementById("contentArea");
+    const dotStage = document.getElementById("dotStage");
+    const canvas = document.getElementById("dotCanvas");
+    const ctx = canvas.getContext("2d");
+    const srText = document.getElementById("srText");
+    const hudLeft = document.getElementById("hudLeft");
+    const hudRight = document.getElementById("hudRight");
+    const ssHint = document.getElementById("ssHint");
+    const bgTransition = document.getElementById("bgTransition");
+
+    const baseCanvas = document.createElement("canvas");
+    const baseCtx = baseCanvas.getContext("2d", { willReadFrequently: true });
+    const ecoCanvas = document.createElement("canvas");
+    const ecoCtx = ecoCanvas.getContext("2d", { willReadFrequently: true });
+
+    let baseData = null;
+    let ecoData = null;
+    let view = { w: 0, h: 0, baseStep: 5, ecoStartOffsetX: 0, baseShiftX: 0 };
+
+    // ===== 触发一次且仅一次“黑底 -> 紫底”完整动画 =====
+    function ensureResetToPurple() {
+      if (isResettingToPurple) return;
+      if (isEco || ecoProgress > 0.01 || screensaver.dataset.theme === "dark") {
+        isResettingToPurple = true;
+        stepThemeAndText(false, null, true);
+      }
+    }
+
+    // ===== 最顶层帘幕控制（严格活跃检测 + 10px 死区 + 2 分钟超时） =====
+    function resetIdleTimer(force = false) {
+      if (idleTimer) clearTimeout(idleTimer);
+      if (isSaverOpen || document.hidden) return;
+
+      const now = performance.now();
+      if (!force && now - lastActivityAt < 250) {
+        idleTimer = setTimeout(() => {
+          if (!document.hidden && !isSaverOpen) openScreensaver();
+        }, IDLE_TIMEOUT_MS);
+        return;
+      }
+      lastActivityAt = now;
+
+      idleTimer = setTimeout(() => {
+        if (!document.hidden && !isSaverOpen) openScreensaver();
+      }, IDLE_TIMEOUT_MS);
+    }
+
+    function handlePointerMove(clientX, clientY) {
+      if (isSaverOpen || document.hidden) return;
+
+      if (!lastPointerPos) {
+        lastPointerPos = { x: clientX, y: clientY };
+        return;
+      }
+
+      const dist = Math.hypot(clientX - lastPointerPos.x, clientY - lastPointerPos.y);
+      if (dist >= POINTER_MOVE_THRESHOLD_PX) {
+        lastPointerPos = { x: clientX, y: clientY };
+        resetIdleTimer();
+      }
+    }
+
+    // 给 content.html 内的所有同源 iframe 绑定活跃事件，解决切语言/点按钮/滚动不重置计时的问题
+    function bindIframeActivity(container) {
+      const iframes = container.querySelectorAll("iframe");
+      iframes.forEach((frame) => {
+        if (frame.dataset.idleBound === "1") return;
+        frame.dataset.idleBound = "1";
+
+        const attach = () => {
+          try {
+            const win = frame.contentWindow;
+            if (!win || !win.document) return;
+            const onAct = () => {
+              if (!isSaverOpen) resetIdleTimer();
+            };
+            const onMove = (e) => {
+              const rect = frame.getBoundingClientRect();
+              handlePointerMove(rect.left + e.clientX, rect.top + e.clientY);
+            };
+            win.addEventListener("pointerdown", onAct, { passive: true });
+            win.addEventListener("pointermove", onMove, { passive: true });
+            win.addEventListener("wheel", onAct, { passive: true });
+            win.addEventListener("keydown", onAct, { passive: true });
+            win.addEventListener("click", onAct, { passive: true });
+            win.addEventListener("input", onAct, { passive: true });
+            win.addEventListener("touchstart", onAct, { passive: true });
+          } catch (_) {
+            // 跨域 iframe 忽略
+          }
+        };
+
+        frame.addEventListener("load", attach);
+        attach();
+      });
+    }
+
+    window.addEventListener("message", (e) => {
+      if (e && e.data && e.data.type === "pm-activity" && !isSaverOpen) {
+        resetIdleTimer(true);
+      }
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+      } else if (!isSaverOpen) {
+        resetIdleTimer(true);
+      }
+    });
+
+    function openScreensaver() {
+      if (isSaverOpen) return;
+      isSaverOpen = true;
+      isResettingToPurple = false;
+      targetCurtain = 1;
+      screensaver.classList.add("is-open");
+      ssHint.textContent = "滚动 / 点击返回";
+      scheduleNextCycle();
+    }
+
+    function closeScreensaver() {
+      if (!isSaverOpen && targetCurtain === 0) return;
+      isSaverOpen = false;
+      targetCurtain = 0;
+      screensaver.classList.remove("is-open");
+      ssHint.textContent = "";
+
+      if (resTimer) { clearTimeout(resTimer); resTimer = null; }
+      if (themeTimer) { clearTimeout(themeTimer); themeTimer = null; }
+
+      ensureResetToPurple();
+      resetIdleTimer(true);
+    }
+
+    window.addEventListener("wheel", (e) => {
+      // 场景 1：首次进入 -> 滚轮线性推上去
+      if (isFirstRun && isSaverOpen) {
+        const step = e.deltaY / Math.max(1, window.innerHeight * 1.15);
+        targetCurtain = Math.min(1, Math.max(0, targetCurtain - step));
+
+        if (targetCurtain < 0.99) {
+          ensureResetToPurple();
+        }
+
+        if (targetCurtain <= 0.01) {
+          targetCurtain = 0;
+          closeScreensaver();
+        }
+        return;
+      }
+
+      // 场景 2：待机挂机中 -> 一下滚轮自动缓慢收到顶
+      if (isSaverOpen) {
+        closeScreensaver();
+        return;
+      }
+
+      // 场景 3：正常浏览 contentArea，仅重置空闲计时
+      resetIdleTimer();
+    }, { passive: true });
+
+    window.addEventListener("pointerdown", () => {
+      if (isSaverOpen) {
+        closeScreensaver();
+      } else {
+        resetIdleTimer(true);
+      }
+    });
+
+    window.addEventListener("pointermove", (e) => {
+      handlePointerMove(e.clientX, e.clientY);
+    }, { passive: true });
+
+    window.addEventListener("touchstart", () => {
+      if (!isSaverOpen) resetIdleTimer(true);
+    }, { passive: true });
+
+    window.addEventListener("keydown", () => {
+      if (isSaverOpen) {
+        closeScreensaver();
+      } else {
+        resetIdleTimer(true);
+      }
+    });
+
+    contentArea.addEventListener("scroll", () => {
+      if (!isSaverOpen) resetIdleTimer();
+    }, { passive: true });
+
+    // 点击顶部收起的 56px 标题栏，可主动拉下挂机主页
+    screensaver.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!isSaverOpen) openScreensaver();
+    });
+
+    // 统一阻尼推进 + content 独立限速线性贴合
+    function applyCurtainTransform() {
+      const target = isFirstRun ? targetCurtain : (isSaverOpen ? 1 : 0);
+      const diff = target - curtainProgress;
+      curtainVelocity += diff * 0.022;
+      curtainVelocity *= 0.78;
+      curtainProgress += curtainVelocity;
+
+      if (Math.abs(diff) < 0.001 && Math.abs(curtainVelocity) < 0.001) {
+        curtainProgress = target;
+        curtainVelocity = 0;
+        if (isFirstRun && target === 0) {
+          isFirstRun = false;
+        }
+      }
+
+      const vh = window.innerHeight;
+      const maxShift = Math.max(1, vh - TITLE_HEIGHT);
+      const shiftY = maxShift * (1 - curtainProgress);
+
+      screensaver.style.transform = `translate3d(0, ${-shiftY}px, 0)`;
+
+      const stageOffsetY = shiftY * 0.5;
+      const s = 0.21 + 0.79 * curtainProgress;
+      dotStage.style.transform = `translate3d(0, ${stageOffsetY}px, 0) scale(${s})`;
+
+      // contentArea 独立限速跟踪（到最后也是匀速线性贴合）
+      const desiredContentP = isFirstRun ? curtainProgress : 0;
+      const maxStep = 0.035;
+      const deltaP = desiredContentP - contentProgress;
+
+      if (Math.abs(deltaP) <= maxStep) {
+        contentProgress = desiredContentP;
+      } else {
+        contentProgress += Math.sign(deltaP) * maxStep;
+      }
+
+      const contentY = maxShift * contentProgress;
+      contentArea.style.transform = `translate3d(0, ${contentY}px, 0)`;
+
+      // 只有当帘幕和 content 都真正到位时，才放开下方 contentArea 的鼠标和滚轮事件
+      // 仅在状态真正变化时写入样式，避免每帧触发重绘闪烁
+      const shouldInteractive = curtainProgress <= 0.005 && contentProgress <= 0.005;
+      if (shouldInteractive !== isContentInteractive) {
+        isContentInteractive = shouldInteractive;
+        contentArea.style.pointerEvents = shouldInteractive ? "auto" : "none";
+      }
+
+      const hudOpacity = Math.max(0, (curtainProgress - 0.35) / 0.65) * 0.52;
+      hudLeft.style.opacity = `${hudOpacity}`;
+      hudRight.style.opacity = `${hudOpacity}`;
+      ssHint.style.opacity = `${hudOpacity}`;
+    }
+    // ================================================
+
+    function getPalette() {
+      const style = getComputedStyle(screensaver);
+      return {
+        fg: style.getPropertyValue("--fg").trim(),
+        glow: style.getPropertyValue("--glow").trim()
+      };
+    }
+
+    function updateHud(cols, rows, activeMode = TRANSITIONS[transitionIdx]) {
+      const theme = isEco ? "dark" : "purple";
+      const label = isEco ? FULL_TEXT : BASE_TEXT;
+      const preset = DENSITY_STEPS[densityIdx];
+      hudLeft.textContent = `${theme} · ${label} · ${activeMode}`;
+      hudRight.textContent = `GRID ${cols}×${rows} · ${preset.label}`;
+    }
+
+    function rebuildSource() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.min(window.innerWidth * 0.94, 1280);
+      const h = Math.min(Math.max(window.innerHeight * 0.34, 160), 340);
+
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const baseStep = w < 520 ? 4 : w < 900 ? 5 : 6;
+      const iw = Math.round(w);
+      const ih = Math.round(h);
+
+      baseCanvas.width = iw;
+      baseCanvas.height = ih;
+      ecoCanvas.width = iw;
+      ecoCanvas.height = ih;
+
+      baseCtx.clearRect(0, 0, iw, ih);
+      ecoCtx.clearRect(0, 0, iw, ih);
+
+      const maxWidth = iw * 0.84;
+      let fontSize = Math.floor(ih * 0.56);
+      baseCtx.font = `700 ${fontSize}px Consolas, monospace`;
+      while (baseCtx.measureText(FULL_TEXT).width > maxWidth && fontSize > 16) {
+        fontSize -= 2;
+        baseCtx.font = `700 ${fontSize}px Consolas, monospace`;
+      }
+      const font = `700 ${fontSize}px Consolas, monospace`;
+
+      const baseWidth = baseCtx.measureText(BASE_TEXT).width;
+      const fullWidth = baseCtx.measureText(FULL_TEXT).width;
+      const ecoWidth = fullWidth - baseWidth;
+
+      const fullLeft = (iw - fullWidth) * 0.5;
+      const centerY = ih * 0.5;
+
+      baseCtx.fillStyle = "#ffffff";
+      baseCtx.font = font;
+      baseCtx.textAlign = "left";
+      baseCtx.textBaseline = "middle";
+      baseCtx.fillText(BASE_TEXT, fullLeft, centerY);
+
+      ecoCtx.fillStyle = "#ffffff";
+      ecoCtx.font = font;
+      ecoCtx.textAlign = "left";
+      ecoCtx.textBaseline = "middle";
+      ecoCtx.fillText(SUFFIX_TEXT, fullLeft + baseWidth, centerY);
+
+      baseData = baseCtx.getImageData(0, 0, iw, ih).data;
+      ecoData = ecoCtx.getImageData(0, 0, iw, ih).data;
+
+      view = {
+        w, h, baseStep,
+        baseShiftX: ecoWidth * 0.5,
+        ecoStartOffsetX: Math.max(24, ecoWidth * 0.65)
+      };
+    }
+
+    function sampleAreaAlpha(data, cx, cy, radiusPx, sw, sh) {
+      const x0 = Math.round(cx);
+      const y0 = Math.round(cy);
+      const r = Math.max(1, Math.round(radiusPx));
+      let sum = 0;
+      let count = 0;
+
+      for (let dy = -r; dy <= r; dy += r) {
+        const sy = y0 + dy;
+        if (sy < 0 || sy >= sh) continue;
+        for (let dx = -r; dx <= r; dx += r) {
+          const sx = x0 + dx;
+          if (sx < 0 || sx >= sw) continue;
+          sum += data[(sy * sw + sx) * 4 + 3];
+          count++;
+        }
+      }
+      return count > 0 ? sum / (count * 255) : 0;
+    }
+
+    function easeOutBack(t) {
+      const c1 = 1.65;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+    }
+
+    function easeInOutCubic(t) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    function getWaveCoord(px, py, w, h, dir) {
+      const nx = px / w;
+      const ny = py / h;
+      switch (dir) {
+        case "tr-bl": return ((1 - nx) + ny) * 0.5;
+        case "bl-tr": return (nx + (1 - ny)) * 0.5;
+        case "br-tl": return ((1 - nx) + (1 - ny)) * 0.5;
+        case "tl-br":
+        default:      return (nx + ny) * 0.5;
+      }
+    }
+
+    function renderLoop(now) {
+      applyCurtainTransform();
+
+      let jumpFactor = 0;
+      if (animState.active) {
+        const t = Math.min(1, (now - animState.startTime) / animState.duration);
+        const eased = animState.isEcoTarget ? easeOutBack(t) : (t * t * (3 - 2 * t));
+        ecoProgress = animState.startP + (animState.endP - animState.startP) * eased;
+        jumpFactor = Math.sin(t * Math.PI) * (animState.isEcoTarget ? 1 : 0.45);
+        if (t >= 1) {
+          ecoProgress = animState.endP;
+          animState.active = false;
+        }
+      }
+
+      let globalT = 1;
+      if (scaleAnim.active) {
+        globalT = Math.min(1, (now - scaleAnim.startTime) / scaleAnim.duration);
+        const easedScale = easeInOutCubic(globalT);
+        currentScale = startScale + (targetScale - startScale) * easedScale;
+        if (globalT >= 1) {
+          currentScale = targetScale;
+          scaleAnim.active = false;
+        }
+      }
+
+      const step = Math.max(2.4, view.baseStep * currentScale);
+      const cols = Math.floor(view.w / step);
+      const rows = Math.floor(view.h / step);
+      const offsetX = (view.w - cols * step) * 0.5;
+      const offsetY = (view.h - rows * step) * 0.5;
+      const maxRadius = step * 0.44;
+      const sampleRadius = step * 0.36;
+
+      const { fg, glow } = getPalette();
+      const sw = baseCanvas.width;
+      const sh = baseCanvas.height;
+
+      const baseTx = view.baseShiftX * (1 - ecoProgress);
+      const ecoTx = baseTx + view.ecoStartOffsetX * (1 - ecoProgress);
+      const ecoTy = -12 * jumpFactor;
+      const ecoAlpha = Math.max(0, Math.min(1, ecoProgress * 1.25));
+
+      ctx.clearRect(0, 0, view.w, view.h);
+      ctx.fillStyle = fg;
+      ctx.shadowColor = glow;
+      ctx.shadowBlur = 4;
+
+      if (baseData && ecoData) {
+        for (let r = 0; r < rows; r++) {
+          const py = offsetY + r * step + step * 0.5;
+          for (let c = 0; c < cols; c++) {
+            const px = offsetX + c * step + step * 0.5;
+
+            const aBase = sampleAreaAlpha(baseData, px - baseTx, py, sampleRadius, sw, sh);
+            const aEco = ecoAlpha > 0.02
+              ? sampleAreaAlpha(ecoData, px - ecoTx, py - ecoTy, sampleRadius, sw, sh) * ecoAlpha
+              : 0;
+
+            const a = Math.max(aBase, aEco);
+            if (a > 0.09) {
+              const lum = Math.pow(a, 0.78);
+              let radius = maxRadius * (0.34 + 0.66 * lum);
+
+              if (scaleAnim.active) {
+                const d = getWaveCoord(px, py, view.w, view.h, scaleAnim.dir);
+                const wavePos = globalT * 1.3 - 0.15;
+                const dist = Math.abs(d - wavePos);
+                if (dist < 0.22) {
+                  const p = 1 - dist / 0.22;
+                  const pulse = targetScale > startScale ? 1 + 0.28 * p : 1 - 0.18 * p;
+                  radius *= pulse;
+                }
+              }
+
+              ctx.globalAlpha = lum;
+              ctx.beginPath();
+              ctx.arc(px, py, radius, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+      }
+
+      ctx.globalAlpha = 1;
+      updateHud(cols, rows);
+      requestAnimationFrame(renderLoop);
+    }
+
+    function applyFgColors(theme) {
+      screensaver.style.setProperty("--fg", theme === "dark" ? "#7c00ff" : "#f5f3ff");
+      screensaver.style.setProperty("--sub", theme === "dark" ? "rgba(124, 0, 255, 0.75)" : "rgba(245, 243, 255, 0.72)");
+      screensaver.style.setProperty("--glow", theme === "dark" ? "rgba(124, 0, 255, 0.55)" : "rgba(245, 243, 255, 0.35)");
+    }
+
+    function playBackgroundTransition(nextTheme, mode) {
+      if (transitionTimer) clearTimeout(transitionTimer);
+      if (fgTimer) clearTimeout(fgTimer);
+      bgTransition.className = "bg-transition";
+      void bgTransition.offsetWidth;
+
+      if (mode === "fade") {
+        screensaver.style.removeProperty("--fg");
+        screensaver.style.removeProperty("--sub");
+        screensaver.style.removeProperty("--glow");
+        screensaver.classList.add("is-fading");
+        screensaver.dataset.theme = nextTheme;
+        transitionTimer = setTimeout(() => {
+          screensaver.classList.remove("is-fading");
+          if (nextTheme === "purple") isResettingToPurple = false;
+        }, 1200);
+        return;
+      }
+
+      // focus / sweep：先只动背景覆盖层，等扫到画面正中再切换前景文字颜色，避免“还没扫到就先变色”
+      screensaver.classList.remove("is-fading");
+      bgTransition.style.backgroundColor = THEME_BG[nextTheme];
+      bgTransition.classList.add(mode === "focus" ? "mode-focus" : "mode-sweep");
+
+      const fgDelay = mode === "focus" ? 320 : 680;
+      const duration = mode === "focus" ? 950 : 1400;
+
+      fgTimer = setTimeout(() => {
+        applyFgColors(nextTheme);
+      }, fgDelay);
+
+      transitionTimer = setTimeout(() => {
+        screensaver.dataset.theme = nextTheme;
+        bgTransition.className = "bg-transition";
+        applyFgColors(nextTheme);
+        if (nextTheme === "purple") isResettingToPurple = false;
+      }, duration);
+    }
+
+    function stepResolution() {
+      if (!isSaverOpen) return;
+      startScale = currentScale;
+      densityIdx = (densityIdx + 1) % DENSITY_STEPS.length;
+      targetScale = DENSITY_STEPS[densityIdx].scale;
+
+      scaleAnim = {
+        active: true,
+        startTime: performance.now(),
+        duration: 900,
+        dir: WAVE_DIRS[waveDirIdx]
+      };
+      waveDirIdx = (waveDirIdx + 1) % WAVE_DIRS.length;
+    }
+
+    function stepThemeAndText(targetEco, forcedMode = null, allowWhenClosed = false) {
+      if (!isSaverOpen && !forcedMode && !allowWhenClosed) return;
+      isEco = targetEco;
+
+      const mode = forcedMode || TRANSITIONS[transitionIdx];
+      transitionIdx = (transitionIdx + 1) % TRANSITIONS.length;
+
+      const theme = isEco ? "dark" : "purple";
+      const label = isEco ? FULL_TEXT : BASE_TEXT;
+
+      srText.textContent = label;
+      playBackgroundTransition(theme, mode);
+
+      animState = {
+        active: true,
+        startP: ecoProgress,
+        endP: isEco ? 1 : 0,
+        startTime: performance.now(),
+        duration: isEco ? 560 : 400,
+        isEcoTarget: isEco
+      };
+    }
+
+    function scheduleNextCycle() {
+      if (resTimer) clearTimeout(resTimer);
+      if (themeTimer) clearTimeout(themeTimer);
+      if (!isSaverOpen) return;
+
+      resTimer = setTimeout(() => {
+        stepResolution();
+        themeTimer = setTimeout(() => {
+          stepThemeAndText(!isEco);
+          scheduleNextCycle();
+        }, RES_LEAD_MS);
+      }, CYCLE_MS - RES_LEAD_MS);
+    }
+
+    // 从外部 content.html 动态加载内容到 #contentArea
+    async function loadExternalContent() {
+      const container = document.getElementById("contentInner");
+      try {
+        const res = await fetch(`./content.html?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        container.innerHTML = await res.text();
+
+        // 如果 content.html 里带了 <script> 标签，手动执行让它生效
+        container.querySelectorAll("script").forEach((oldScript) => {
+          const newScript = document.createElement("script");
+          for (const attr of oldScript.attributes) {
+            newScript.setAttribute(attr.name, attr.value);
+          }
+          newScript.textContent = oldScript.textContent;
+          oldScript.replaceWith(newScript);
+        });
+
+        // 绑定所有子 iframe 的活跃事件，避免操作内页时误触发挂机屏保
+        bindIframeActivity(container);
+      } catch (err) {
+        container.innerHTML = `
+          <section class="editor-slot">
+            <p class="slot-label">// CONTENT LOAD FAILED</p>
+            <p class="slot-hint">未能加载 content.html（${err.message}）。请确认已通过本地 HTTP 服务访问且文件与 index.html 在同一目录。</p>
+          </section>
+        `;
+      }
+    }
+
+    window.addEventListener("resize", rebuildSource);
+    rebuildSource();
+    requestAnimationFrame(renderLoop);
+    scheduleNextCycle();
+    loadExternalContent();
+
+    window.__neunDebug = {
+      idle: () => openScreensaver(),
+      wake: () => closeScreensaver(),
+      res: () => stepResolution(),
+      next: () => stepThemeAndText(!isEco, null, true),
+      focus: () => stepThemeAndText(!isEco, "focus", true),
+      fade: () => stepThemeAndText(!isEco, "fade", true),
+      sweep: () => stepThemeAndText(!isEco, "sweep", true),
+      reloadContent: () => loadExternalContent()
+    };
+  </script>
+</body>
+</html>
